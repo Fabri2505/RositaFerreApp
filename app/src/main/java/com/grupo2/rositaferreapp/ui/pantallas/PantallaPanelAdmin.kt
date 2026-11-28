@@ -92,7 +92,7 @@ fun PantallaPanelAdmin(navController: ControladorNavegacion) {
                         ItemBarraInferior("Dashboard", Icons.Default.Menu, true)
                         ItemBarraInferior("Productos", Icons.Default.ShoppingCart, false) { navController.irAAdminProductos() }
                         ItemBarraInferior("Inventario", Icons.Default.Home, false)
-                        ItemBarraInferior("Pedidos", Icons.Default.List, false)
+                        ItemBarraInferior("Pedidos", Icons.Default.List, false) { navController.irAAdminPedidos() }
                         ItemBarraInferior("Ajustes", Icons.Default.Settings, false)
                     }
                 }

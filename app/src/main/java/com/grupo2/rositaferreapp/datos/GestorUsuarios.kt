@@ -13,6 +13,10 @@ object GestorUsuarios {
         }
 
         // Credenciales básicas listas para pruebas
+        if (documento == "admin" && clave == "admin123") {
+            return "ADMINISTRADOR"
+        }
+
         if (documento == "12345678" && clave == "1234") {
             return "Bienvenido Jose Luis Paucar"
         }

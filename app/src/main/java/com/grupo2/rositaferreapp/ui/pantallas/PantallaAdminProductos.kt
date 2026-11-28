@@ -79,7 +79,7 @@ fun PantallaAdminProductos(navController: ControladorNavegacion) {
                     ItemBarraInferiorAdmin("Dashboard", Icons.Default.Menu, false) { navController.irAPanelAdmin() }
                     ItemBarraInferiorAdmin("Productos", Icons.Default.ShoppingCart, true) { }
                     ItemBarraInferiorAdmin("Inventario", Icons.Default.Home, false) { }
-                    ItemBarraInferiorAdmin("Pedidos", Icons.Default.List, false) { }
+                    ItemBarraInferiorAdmin("Pedidos", Icons.Default.List, false) { navController.irAAdminPedidos() }
                     ItemBarraInferiorAdmin("Ajustes", Icons.Default.Settings, false) { }
                 }
             }

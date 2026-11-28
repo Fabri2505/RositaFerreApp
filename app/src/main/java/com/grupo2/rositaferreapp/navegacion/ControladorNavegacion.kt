@@ -25,7 +25,8 @@ enum class RutaPantalla {
     PAGO_EXITOSO,
     PEDIDOS,
     ESTADO_PEDIDO,
-    RECLAMO
+    RECLAMO,
+    ADMIN_PEDIDOS
 }
 
 class ControladorNavegacion {
@@ -68,6 +69,7 @@ class ControladorNavegacion {
     fun irAPanelAdmin() { pantallaActual = RutaPantalla.PANEL_ADMIN }
     fun irAAdminProductos() { pantallaActual = RutaPantalla.ADMIN_PRODUCTOS }
     fun irARegistro() { pantallaActual = RutaPantalla.REGISTRO }
+    fun irAAdminPedidos() { pantallaActual = RutaPantalla.ADMIN_PEDIDOS }
 
     fun irACatalogo(nombreUsuario: String = nombreUsuarioActivo) {
         nombreUsuarioActivo = nombreUsuario
@@ -93,6 +95,7 @@ class ControladorNavegacion {
         pedidoSeleccionado = pedido
         pantallaActual = RutaPantalla.RECLAMO
     }
+
 
     fun irAPagoExitoso() {
         val totalFinal = calcularTotalProductos() + costoEnvioActivo
