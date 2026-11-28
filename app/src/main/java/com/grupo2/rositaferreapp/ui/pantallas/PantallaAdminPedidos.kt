@@ -81,15 +81,18 @@ fun PantallaAdminPedidos(navController: ControladorNavegacion) {
                     IconButton(onClick = { }) {
                         Icon(Icons.Default.Notifications, contentDescription = "Alertas")
                     }
-                    Box(
+                    Surface(
+                        color = Color(0xFFFDECEA), // Fondo rojito claro
+                        shape = RoundedCornerShape(8.dp),
                         modifier = Modifier
                             .padding(end = 12.dp)
-                            .size(32.dp)
-                            .background(NaranjaOscuro, CircleShape)
-                            .clickable { navController.irABienvenida() },
-                        contentAlignment = Alignment.Center
+                            .clickable { navController.irABienvenida() }
                     ) {
-                        Icon(Icons.Default.Person, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
+                        Row(modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Default.ExitToApp, contentDescription = "Cerrar Sesión", tint = Color(0xFFD32F2F), modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text("Salir", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color(0xFFD32F2F))
+                        }
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = BlancoTarjeta)
@@ -104,9 +107,8 @@ fun PantallaAdminPedidos(navController: ControladorNavegacion) {
                 ) {
                     ItemBarraInferiorAdminPedidos("Dashboard", Icons.Default.Menu, false) { navController.irAPanelAdmin() }
                     ItemBarraInferiorAdminPedidos("Productos", Icons.Default.ShoppingCart, false) { navController.irAAdminProductos() }
-                    ItemBarraInferiorAdminPedidos("Inventario", Icons.Default.Home, false) { }
+                    ItemBarraInferiorAdminPedidos("Inventario", Icons.Default.Home, false) { navController.irAAdminInventario() }
                     ItemBarraInferiorAdminPedidos("Pedidos", Icons.Default.List, true) { }
-                    ItemBarraInferiorAdminPedidos("Ajustes", Icons.Default.Settings, false) { }
                 }
             }
         },

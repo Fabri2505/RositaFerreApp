@@ -9,6 +9,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import com.grupo2.rositaferreapp.navegacion.ControladorNavegacion
 import com.grupo2.rositaferreapp.navegacion.RutaPantalla
+import com.grupo2.rositaferreapp.ui.pantallas.PantallaAdminInventario
 import com.grupo2.rositaferreapp.ui.pantallas.PantallaAdminPedidos
 import com.grupo2.rositaferreapp.ui.pantallas.PantallaBienvenida
 import com.grupo2.rositaferreapp.ui.pantallas.PantallaCarrito
@@ -55,6 +56,8 @@ class MainActivity : ComponentActivity() {
                         RutaPantalla.ESTADO_PEDIDO -> PantallaEstadoPedido(navController)
                         RutaPantalla.RECLAMO -> PantallaReclamo(navController)
                         RutaPantalla.ADMIN_PEDIDOS -> PantallaAdminPedidos(navController)
+                        RutaPantalla.ADMIN_INVENTARIO -> PantallaAdminInventario(navController)
+
                     }
                 }
             }

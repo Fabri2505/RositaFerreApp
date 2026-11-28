@@ -29,8 +29,6 @@ import com.grupo2.rositaferreapp.ui.theme.*
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun PantallaPanelAdmin(navController: ControladorNavegacion) {
-    var tabSeleccionado by remember { mutableStateOf("Hoy") }
-
     Scaffold(
         topBar = {
             TopAppBar(
@@ -64,15 +62,18 @@ fun PantallaPanelAdmin(navController: ControladorNavegacion) {
                     IconButton(onClick = { }) {
                         Icon(Icons.Default.Notifications, contentDescription = "Alertas", tint = Color(0xFFD32F2F))
                     }
-                    Box(
+                    Surface(
+                        color = Color(0xFFFDECEA), // Fondo rojito claro
+                        shape = RoundedCornerShape(8.dp),
                         modifier = Modifier
                             .padding(end = 12.dp)
-                            .size(32.dp)
-                            .background(NaranjaOscuro, CircleShape)
-                            .clickable { navController.irABienvenida() },
-                        contentAlignment = Alignment.Center
+                            .clickable { navController.irABienvenida() }
                     ) {
-                        Icon(Icons.Default.Person, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
+                        Row(modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Default.ExitToApp, contentDescription = "Cerrar Sesión", tint = Color(0xFFD32F2F), modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text("Salir", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color(0xFFD32F2F))
+                        }
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = BlancoTarjeta)
@@ -91,9 +92,8 @@ fun PantallaPanelAdmin(navController: ControladorNavegacion) {
                     ) {
                         ItemBarraInferior("Dashboard", Icons.Default.Menu, true)
                         ItemBarraInferior("Productos", Icons.Default.ShoppingCart, false) { navController.irAAdminProductos() }
-                        ItemBarraInferior("Inventario", Icons.Default.Home, false)
+                        ItemBarraInferior("Inventario", Icons.Default.Home, false) { navController.irAAdminInventario() }
                         ItemBarraInferior("Pedidos", Icons.Default.List, false) { navController.irAAdminPedidos() }
-                        ItemBarraInferior("Ajustes", Icons.Default.Settings, false)
                     }
                 }
             }
@@ -116,76 +116,27 @@ fun PantallaPanelAdmin(navController: ControladorNavegacion) {
             Spacer(modifier = Modifier.height(4.dp))
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                 Text("Hola, Ing. Juan 👋", fontSize = 24.sp, fontWeight = FontWeight.ExtraBold, color = TextoOscuro)
-                IconButton(onClick = { }, modifier = Modifier.size(32.dp).background(ContenedorAlto, CircleShape)) {
-                    Icon(Icons.Default.Refresh, contentDescription = "Actualizar", modifier = Modifier.size(18.dp))
-                }
+
             }
             Text("Control general de operaciones y despacho ferretero", fontSize = 12.sp, color = TextoSecundario)
-
-            Spacer(modifier = Modifier.height(14.dp))
-
-            // Tabs Temporales
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                TabFiltro("Hoy", tabSeleccionado == "Hoy", Modifier.weight(1f)) { tabSeleccionado = "Hoy" }
-                TabFiltro("Esta Semana", tabSeleccionado == "Esta Semana", Modifier.weight(1.2f)) { tabSeleccionado = "Esta Semana" }
-                TabFiltro("Mes en Curso", tabSeleccionado == "Mes", Modifier.weight(1.2f)) { tabSeleccionado = "Mes" }
-            }
-
-            Spacer(modifier = Modifier.height(16.dp))
-
-            // Alerta SUNAT
-            Surface(color = Color(0xFFFDECEA), shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth()) {
-                Row(modifier = Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Default.Warning, contentDescription = null, tint = Color(0xFFD32F2F), modifier = Modifier.size(24.dp))
-                    Spacer(modifier = Modifier.width(10.dp))
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text("2 pedidos express en espera de SUNAT", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color(0xFFB71C1C))
-                        Text("Guías de remisión pendientes de firmar...", fontSize = 11.sp, color = Color(0xFFD32F2F))
-                    }
-                    Button(onClick = { }, colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFD32F2F)), contentPadding = PaddingValues(horizontal = 12.dp), modifier = Modifier.height(30.dp)) {
-                        Text("Revisar", fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                    }
-                }
-            }
-
-            Spacer(modifier = Modifier.height(16.dp))
-
-            // Tarjetas de Métricas Principales
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                TarjetaMetrica(
-                    titulo = "VENTAS DE HOY",
-                    valor = "S/ 18,450.80",
-                    subtitulo = "+14.2% vs ayer",
-                    icono = Icons.Default.ShoppingCart,
-                    modifier = Modifier.weight(1f)
-                )
-                TarjetaMetrica(
-                    titulo = "TICKET PROMEDIO",
-                    valor = "S/ 645.00",
-                    subtitulo = "28 transacciones",
-                    icono = Icons.Default.List,
-                    modifier = Modifier.weight(1f)
-                )
-            }
 
             Spacer(modifier = Modifier.height(20.dp))
 
             // Despachos Pendientes
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                 Text("Despachos Pendientes", fontSize = 18.sp, fontWeight = FontWeight.ExtraBold, color = TextoOscuro)
-                Surface(color = DuraznoClaro, shape = RoundedCornerShape(12.dp)) {
-                    Text("3 urgentes", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Color(0xFFD32F2F), modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp))
-                }
+                // Se eliminó la etiqueta de "3 urgentes" a petición
             }
 
             Spacer(modifier = Modifier.height(10.dp))
 
-            ItemDespacho(pedido = "#ROS-88501", cliente = "Constructora Los Andes", tipo = "Obra Prioritaria", monto = "S/ 4,250.00", estado = "Pago al contado", accion = "Aprobar Despacho")
+            ItemDespacho(pedido = "#ROS-88501", cliente = "Constructora Los Andes", tipo = "Obra Prioritaria", monto = "S/ 4,250.00", estado = "Pago al contado", accion = "Aprobar Despacho", alClick = { navController.irAAdminPedidos() })
             Spacer(modifier = Modifier.height(8.dp))
-            ItemDespacho(pedido = "#ROS-88503", cliente = "Maestro Carlos M.", tipo = "Mostrador / Recojo", monto = "S/ 833.90", estado = "Yape verificado", accion = "En preparación", esSecundario = true)
+            ItemDespacho(pedido = "#ROS-88503", cliente = "Maestro Carlos M.", tipo = "Mostrador / Recojo", monto = "S/ 833.90", estado = "Yape verificado", accion = "En preparación", esSecundario = true, alClick = { navController.irAAdminPedidos() })
 
             Spacer(modifier = Modifier.height(12.dp))
-            Text("Ver todos los pedidos en curso (24) →", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = AzulSecundario, modifier = Modifier.fillMaxWidth().wrapContentWidth(Alignment.CenterHorizontally))
+            // Se quitó el (24)
+            Text("Ver todos los pedidos en curso →", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = AzulSecundario, modifier = Modifier.fillMaxWidth().wrapContentWidth(Alignment.CenterHorizontally).clickable { navController.irAAdminPedidos() })
 
             Spacer(modifier = Modifier.height(24.dp))
 
@@ -195,35 +146,37 @@ fun PantallaPanelAdmin(navController: ControladorNavegacion) {
                     Icon(Icons.Default.Warning, contentDescription = null, tint = Color.White, modifier = Modifier.size(32.dp))
                     Spacer(modifier = Modifier.width(12.dp))
                     Column(modifier = Modifier.weight(1f)) {
-                        Text("Stock Crítico (H016)", fontSize = 16.sp, fontWeight = FontWeight.ExtraBold, color = Color.White)
-                        Text("5 artículos bajo umbral de seguridad", fontSize = 11.sp, color = Color.White)
+                        Text("Acción Requerida", fontSize = 16.sp, fontWeight = FontWeight.ExtraBold, color = Color.White)
+                        Text("5 artículos requieren ajuste o reposición de stock.", fontSize = 11.sp, color = Color.White)
                     }
-                    Surface(color = Color.White, shape = RoundedCornerShape(6.dp)) {
-                        Text("Comprar", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color(0xFFD32F2F), modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp))
+                    Surface(color = Color.White, shape = RoundedCornerShape(6.dp), modifier = Modifier.clickable { navController.irAAdminInventario() }) {
+                        Text("Ir al Inventario", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color(0xFFD32F2F), modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp))
                     }
                 }
             }
 
             Spacer(modifier = Modifier.height(10.dp))
-            ItemStockCritico("Cemento Sol Tipo I 42.5kg", "Quedan 18 bolsas (Mín: 100)", true)
+            // Ahora se le pasa el recurso de la imagen real a la función
+            ItemStockCritico("Cemento Sol Tipo I 42.5kg", "Quedan 18 bolsas (Mín: 100)", true, R.drawable.cemento) { navController.irAAdminInventario() }
             Spacer(modifier = Modifier.height(8.dp))
-            ItemStockCritico("Fierro 1/2\" Aceros Arequipa", "Quedan 12 varillas (Mín: 80)", false)
+            ItemStockCritico("Fierro 1/2\" Aceros Arequipa", "Quedan 12 varillas (Mín: 80)", false, R.drawable.fierro) { navController.irAAdminInventario() }
 
             Spacer(modifier = Modifier.height(24.dp))
 
             // Acciones Frecuentes (Grid 2x2)
-            Text("Acciones Frecuentes", fontSize = 18.sp, fontWeight = FontWeight.ExtraBold, color = TextoOscuro)
+            Text("Acciones Rápidas", fontSize = 18.sp, fontWeight = FontWeight.ExtraBold, color = TextoOscuro)
             Spacer(modifier = Modifier.height(12.dp))
 
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 TarjetaAccion("Nuevo Producto", "Registrar SKU y código", Icons.Default.AddCircle, Modifier.weight(1f).clickable { navController.irAAdminProductos() })
-                TarjetaAccion("Ajuste de Stock", "Carga masiva", Icons.Default.Edit, Modifier.weight(1f))
+                TarjetaAccion("Ajuste de Stock", "Gestión de inventario", Icons.Default.Edit, Modifier.weight(1f).clickable { navController.irAAdminInventario() })
             }
 
             Spacer(modifier = Modifier.height(10.dp))
+            // Solo dejamos Gestión de Pedidos, el otro (Cierre Caja) se quitó, así que dejamos el espacio vacío a la derecha
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                TarjetaAccion("Reporte Diario", "Descargar en PDF", Icons.Default.Info, Modifier.weight(1f))
-                TarjetaAccion("Cierre de Caja", "Cuadre turno SJL", Icons.Default.Lock, Modifier.weight(1f))
+                TarjetaAccion("Gestión de Pedidos", "Despachos y entregas", Icons.Default.List, Modifier.weight(1f).clickable { navController.irAAdminPedidos() })
+                Spacer(modifier = Modifier.weight(1f)) // Este spacer ocupa el lugar del botón eliminado para no romper el grid
             }
 
             Spacer(modifier = Modifier.height(24.dp))
@@ -232,40 +185,7 @@ fun PantallaPanelAdmin(navController: ControladorNavegacion) {
 }
 
 @Composable
-fun TabFiltro(texto: String, seleccionado: Boolean, modifier: Modifier, alClick: () -> Unit) {
-    Surface(
-        color = if (seleccionado) NaranjaPrincipal else ContenedorAlto,
-        shape = RoundedCornerShape(20.dp),
-        modifier = modifier.clickable { alClick() }
-    ) {
-        Text(
-            text = texto,
-            color = if (seleccionado) Color.White else TextoSecundario,
-            fontSize = 12.sp,
-            fontWeight = FontWeight.Bold,
-            modifier = Modifier.padding(vertical = 8.dp).wrapContentWidth(Alignment.CenterHorizontally)
-        )
-    }
-}
-
-@Composable
-fun TarjetaMetrica(titulo: String, valor: String, subtitulo: String, icono: ImageVector, modifier: Modifier = Modifier) {
-    Surface(color = BlancoTarjeta, shape = RoundedCornerShape(12.dp), shadowElevation = 2.dp, modifier = modifier) {
-        Column(modifier = Modifier.padding(14.dp)) {
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text(titulo, fontSize = 10.sp, fontWeight = FontWeight.Bold, color = TextoSecundario)
-                Icon(icono, contentDescription = null, tint = DuraznoClaro, modifier = Modifier.size(16.dp))
-            }
-            Spacer(modifier = Modifier.height(8.dp))
-            Text(valor, fontSize = 20.sp, fontWeight = FontWeight.ExtraBold, color = TextoOscuro)
-            Spacer(modifier = Modifier.height(4.dp))
-            Text(subtitulo, fontSize = 10.sp, color = AzulSecundario, fontWeight = FontWeight.Bold)
-        }
-    }
-}
-
-@Composable
-fun ItemDespacho(pedido: String, cliente: String, tipo: String, monto: String, estado: String, accion: String, esSecundario: Boolean = false) {
+fun ItemDespacho(pedido: String, cliente: String, tipo: String, monto: String, estado: String, accion: String, esSecundario: Boolean = false, alClick: () -> Unit = {}) {
     Surface(color = BlancoTarjeta, shape = RoundedCornerShape(12.dp), shadowElevation = 1.dp, modifier = Modifier.fillMaxWidth()) {
         Column(modifier = Modifier.padding(14.dp)) {
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -287,15 +207,15 @@ fun ItemDespacho(pedido: String, cliente: String, tipo: String, monto: String, e
 
             if (esSecundario) {
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(onClick = { }, modifier = Modifier.weight(1f).height(36.dp), shape = RoundedCornerShape(8.dp), contentPadding = PaddingValues(0.dp)) {
+                    OutlinedButton(onClick = alClick, modifier = Modifier.weight(1f).height(36.dp), shape = RoundedCornerShape(8.dp), contentPadding = PaddingValues(0.dp)) {
                         Text("Empacando", fontSize = 11.sp, color = TextoSecundario)
                     }
-                    OutlinedButton(onClick = { }, modifier = Modifier.weight(1f).height(36.dp), shape = RoundedCornerShape(8.dp), contentPadding = PaddingValues(0.dp)) {
+                    OutlinedButton(onClick = alClick, modifier = Modifier.weight(1f).height(36.dp), shape = RoundedCornerShape(8.dp), contentPadding = PaddingValues(0.dp)) {
                         Text(accion, fontSize = 11.sp, color = TextoOscuro)
                     }
                 }
             } else {
-                Button(onClick = { }, colors = ButtonDefaults.buttonColors(containerColor = NaranjaPrincipal), modifier = Modifier.fillMaxWidth().height(40.dp), shape = RoundedCornerShape(8.dp)) {
+                Button(onClick = alClick, colors = ButtonDefaults.buttonColors(containerColor = NaranjaPrincipal), modifier = Modifier.fillMaxWidth().height(40.dp), shape = RoundedCornerShape(8.dp)) {
                     Icon(Icons.Default.CheckCircle, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(modifier = Modifier.width(6.dp))
                     Text(accion, fontSize = 13.sp, fontWeight = FontWeight.Bold)
@@ -305,13 +225,19 @@ fun ItemDespacho(pedido: String, cliente: String, tipo: String, monto: String, e
     }
 }
 
+// Actualizada para recibir el ID de la imagen y mostrarla
 @Composable
-fun ItemStockCritico(nombre: String, estado: String, muyCritico: Boolean) {
+fun ItemStockCritico(nombre: String, estado: String, muyCritico: Boolean, imagenId: Int, alClick: () -> Unit = {}) {
     Surface(color = BlancoTarjeta, shape = RoundedCornerShape(12.dp), shadowElevation = 1.dp, modifier = Modifier.fillMaxWidth()) {
         Row(modifier = Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(modifier = Modifier.size(48.dp).background(ContenedorBajo, RoundedCornerShape(8.dp)), contentAlignment = Alignment.Center) {
-                Icon(Icons.Default.Build, contentDescription = null, tint = Color.Gray)
-            }
+            Image(
+                painter = painterResource(id = imagenId),
+                contentDescription = nombre,
+                modifier = Modifier
+                    .size(48.dp)
+                    .background(ContenedorBajo, RoundedCornerShape(8.dp)),
+                contentScale = ContentScale.Crop
+            )
             Spacer(modifier = Modifier.width(12.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -325,8 +251,8 @@ fun ItemStockCritico(nombre: String, estado: String, muyCritico: Boolean) {
                 Text(estado, fontSize = 11.sp, color = if(muyCritico) Color(0xFFD32F2F) else TextoSecundario)
             }
             Spacer(modifier = Modifier.width(8.dp))
-            Button(onClick = {}, colors = ButtonDefaults.buttonColors(containerColor = if (muyCritico) Color(0xFF8D6E63) else ContenedorAlto), shape = RoundedCornerShape(8.dp), contentPadding = PaddingValues(horizontal = 10.dp), modifier = Modifier.height(32.dp)) {
-                Text(if (muyCritico) "Reponer" else "Solicitar", fontSize = 10.sp, color = if(muyCritico) Color.White else TextoOscuro)
+            Button(onClick = alClick, colors = ButtonDefaults.buttonColors(containerColor = if (muyCritico) Color(0xFF8D6E63) else ContenedorAlto), shape = RoundedCornerShape(8.dp), contentPadding = PaddingValues(horizontal = 10.dp), modifier = Modifier.height(32.dp)) {
+                Text(if (muyCritico) "Inventario" else "Inventario", fontSize = 10.sp, color = if(muyCritico) Color.White else TextoOscuro)
             }
         }
     }
@@ -334,7 +260,7 @@ fun ItemStockCritico(nombre: String, estado: String, muyCritico: Boolean) {
 
 @Composable
 fun TarjetaAccion(titulo: String, subtitulo: String, icono: ImageVector, modifier: Modifier = Modifier) {
-    Surface(color = BlancoTarjeta, shape = RoundedCornerShape(12.dp), shadowElevation = 1.dp, modifier = modifier.clickable {}) {
+    Surface(color = BlancoTarjeta, shape = RoundedCornerShape(12.dp), shadowElevation = 1.dp, modifier = modifier) {
         Column(modifier = Modifier.padding(14.dp)) {
             Icon(icono, contentDescription = null, tint = NaranjaPrincipal, modifier = Modifier.size(24.dp))
             Spacer(modifier = Modifier.height(10.dp))
