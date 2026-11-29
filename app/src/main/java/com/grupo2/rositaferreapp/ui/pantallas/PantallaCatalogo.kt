@@ -125,12 +125,6 @@ fun PantallaCatalogo(navController: ControladorNavegacion) {
                             alClick = { pestanaInferior = "Inicio" }
                         )
                         ItemBarraInferior(
-                            titulo = "Categorías",
-                            icono = Icons.Default.Menu,
-                            activo = pestanaInferior == "Categorías",
-                            alClick = { pestanaInferior = "Categorías" }
-                        )
-                        ItemBarraInferior(
                             titulo = "Carrito",
                             icono = Icons.Default.ShoppingCart,
                             activo = pestanaInferior == "Carrito",
@@ -203,6 +197,43 @@ fun PantallaCatalogo(navController: ControladorNavegacion) {
             }
 
             Spacer(modifier = Modifier.height(16.dp))
+
+            // BANNER PROMOCIONAL
+            Surface(
+                color = NaranjaPrincipal, // Color llamativo
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier.fillMaxWidth().clickable {
+
+                }
+            ) {
+                Row(
+                    modifier = Modifier.padding(16.dp).fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Surface(color = Color.White.copy(alpha = 0.2f), shape = RoundedCornerShape(4.dp)) {
+                            Text("OFERTA EXCLUSIVA", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Color.White, modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp))
+                        }
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Text("Días Ferreteros:\n¡15% DSCTO!", fontSize = 18.sp, fontWeight = FontWeight.ExtraBold, color = Color.White, lineHeight = 20.sp)
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text("En herramientas Bosch seleccionadas", fontSize = 11.sp, color = Color.White.copy(alpha = 0.9f))
+                    }
+
+                    Image(
+                        painter = painterResource(id = R.drawable.prod_taladro),
+                        contentDescription = "Oferta Taladro",
+                        modifier = Modifier
+                            .size(80.dp)
+                            .clip(RoundedCornerShape(8.dp)),
+                        contentScale = ContentScale.Crop
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(24.dp))
+
 
             // 3. Título "Productos Más Vendidos" + "Filtrar v"
             Row(

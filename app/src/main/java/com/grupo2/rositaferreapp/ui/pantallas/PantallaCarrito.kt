@@ -152,7 +152,6 @@ fun PantallaCarrito(navController: ControladorNavegacion) {
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         ItemNavCarrito("Inicio", Icons.Default.Home, false) { navController.irACatalogo() }
-                        ItemNavCarrito("Categorías", Icons.Default.Menu, false) { navController.irACatalogo() }
                         ItemNavCarrito("Carrito", Icons.Default.ShoppingCart, true, totalUnidades) { }
                         ItemNavCarrito("Pedidos", Icons.Default.ShoppingBag, false) { navController.irAPedidos() }
                         ItemNavCarrito("Perfil", Icons.Default.Person, false) { navController.irALogin() }
