@@ -13,7 +13,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
-import androidx.compose.runtime.Composable
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -23,16 +23,41 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.hilt.navigation.compose.hiltViewModel
 import com.grupo2.rositaferreapp.R
 import com.grupo2.rositaferreapp.datos.GestorPedidos
 import com.grupo2.rositaferreapp.datos.PedidoAdmin
 import com.grupo2.rositaferreapp.navegacion.ControladorNavegacion
 import com.grupo2.rositaferreapp.ui.theme.*
+import com.grupo2.rositaferreapp.ui.viewmodel.PedidosViewModel
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun PantallaPedidos(navController: ControladorNavegacion) {
-    val pedidosCliente = GestorPedidos.listaPedidos
+fun PantallaPedidos(
+    navController: ControladorNavegacion,
+    pedidosViewModel: PedidosViewModel = hiltViewModel()
+) {
+    val uiState by pedidosViewModel.uiState.collectAsState()
+
+    val usuarioActual = navController.nombreUsuarioActivo.trim()
+    val receptorActual = navController.nombreReceptor.trim()
+
+    // Consulta los pedidos desde AWS DynamoDB al entrar a la pantalla
+    LaunchedEffect(usuarioActual) {
+        pedidosViewModel.cargarPedidos(esAdmin = false)
+    }
+
+    // Filtra estrictamente los pedidos que pertenecen al usuario actual
+    val pedidosCliente = remember(uiState.pedidos, usuarioActual, receptorActual) {
+        if (usuarioActual.isBlank() && receptorActual.isBlank()) {
+            emptyList()
+        } else {
+            uiState.pedidos.filter { pedido ->
+                (usuarioActual.isNotBlank() && pedido.usuario.equals(usuarioActual, ignoreCase = true)) ||
+                        (receptorActual.isNotBlank() && pedido.usuario.equals(receptorActual, ignoreCase = true))
+            }
+        }
+    }
 
     Scaffold(
         topBar = {
@@ -57,6 +82,11 @@ fun PantallaPedidos(navController: ControladorNavegacion) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Volver", tint = TextoOscuro)
                     }
                 },
+                actions = {
+                    IconButton(onClick = { pedidosViewModel.cargarPedidos(esAdmin = false) }) {
+                        Icon(Icons.Default.Refresh, contentDescription = "Actualizar pedidos", tint = TextoOscuro)
+                    }
+                },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = BlancoTarjeta)
             )
         },
@@ -77,6 +107,7 @@ fun PantallaPedidos(navController: ControladorNavegacion) {
                     }
                     ItemBarraInferiorCliente("Pedidos", Icons.Default.List, true) { }
                     ItemBarraInferiorCliente("Salir", Icons.Default.ExitToApp, false) {
+                        navController.nombreUsuarioActivo = ""
                         navController.irABienvenida()
                     }
                 }
@@ -84,7 +115,16 @@ fun PantallaPedidos(navController: ControladorNavegacion) {
         },
         containerColor = FondoPantalla
     ) { padding ->
-        if (pedidosCliente.isEmpty()) {
+        if (uiState.isLoading && pedidosCliente.isEmpty()) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(padding),
+                contentAlignment = Alignment.Center
+            ) {
+                CircularProgressIndicator(color = NaranjaPrincipal)
+            }
+        } else if (pedidosCliente.isEmpty()) {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
@@ -124,7 +164,7 @@ private fun TarjetaPedidoCliente(
     pedido: PedidoAdmin,
     alIrEstadoPedido: () -> Unit
 ) {
-    val esRecibido = pedido.estado == "Pedido Recibido"
+    val esRecibido = pedido.estado.equals("Pedido Recibido", ignoreCase = true)
 
     Surface(
         color = BlancoTarjeta,

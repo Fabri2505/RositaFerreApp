@@ -33,14 +33,30 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.grupo2.rositaferreapp.R
 import com.grupo2.rositaferreapp.datos.DatosCatalogo
+import androidx.hilt.navigation.compose.hiltViewModel
 import com.grupo2.rositaferreapp.navegacion.ControladorNavegacion
+import com.grupo2.rositaferreapp.ui.viewmodel.InventarioViewModel
 import com.grupo2.rositaferreapp.ui.theme.*
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun PantallaDetalleProducto(navController: ControladorNavegacion) {
+fun PantallaDetalleProducto(
+    navController: ControladorNavegacion,
+    inventarioViewModel: InventarioViewModel = hiltViewModel()
+) {
     val contexto = LocalContext.current
     val producto = navController.productoSeleccionado
+
+    // Stock en tiempo real desde AWS (GET /inventario/{sku}). Sin conexión se usa el stock local.
+    val inventarioState by inventarioViewModel.uiState.collectAsState()
+    LaunchedEffect(producto.sku) { inventarioViewModel.consultarStock(producto.sku) }
+    val stockAws = inventarioState.stockConsultado?.takeIf { it.sku.equals(producto.sku, ignoreCase = true) }
+    val stockActual = stockAws?.stock ?: producto.stock
+    val textoStock = when {
+        stockActual <= 0 -> "Producto agotado"
+        stockAws != null && stockAws.mensaje.isNotBlank() -> stockAws.mensaje
+        else -> "Stock disponible: $stockActual unidades"
+    }
 
     // Estados simples de la pantalla
     var indiceImagen by remember { mutableIntStateOf(0) }
@@ -130,7 +146,7 @@ fun PantallaDetalleProducto(navController: ControladorNavegacion) {
                             modifier = Modifier.padding(horizontal = 6.dp)
                         )
                         IconButton(
-                            onClick = { if (cantidadSeleccionada < producto.stock) cantidadSeleccionada++ },
+                            onClick = { if (cantidadSeleccionada < stockActual) cantidadSeleccionada++ },
                             modifier = Modifier.size(34.dp)
                         ) {
                             Text("+", fontWeight = FontWeight.ExtraBold, fontSize = 16.sp, color = TextoOscuro)
@@ -140,8 +156,14 @@ fun PantallaDetalleProducto(navController: ControladorNavegacion) {
                     // Botón Agregar al Carrito
                     Button(
                         onClick = {
-                            navController.agregarProducto(producto, cantidadSeleccionada)
-                            Toast.makeText(contexto, "Agregado ($cantidadSeleccionada) al carrito", Toast.LENGTH_SHORT).show()
+                            if (stockActual <= 0) {
+                                Toast.makeText(contexto, "Producto agotado", Toast.LENGTH_SHORT).show()
+                            } else if (cantidadSeleccionada > stockActual) {
+                                Toast.makeText(contexto, "Solo quedan $stockActual unidades", Toast.LENGTH_SHORT).show()
+                            } else {
+                                navController.agregarProducto(producto, cantidadSeleccionada)
+                                Toast.makeText(contexto, "Agregado ($cantidadSeleccionada) al carrito", Toast.LENGTH_SHORT).show()
+                            }
                         },
                         colors = ButtonDefaults.buttonColors(containerColor = NaranjaPrincipal),
                         shape = RoundedCornerShape(10.dp),
@@ -158,8 +180,12 @@ fun PantallaDetalleProducto(navController: ControladorNavegacion) {
                     // Botón Comprar Ahora
                     Button(
                         onClick = {
-                            navController.agregarProducto(producto, cantidadSeleccionada)
-                            Toast.makeText(contexto, "Listo para pasar a Proceso de Pago", Toast.LENGTH_SHORT).show()
+                            if (stockActual <= 0 || cantidadSeleccionada > stockActual) {
+                                Toast.makeText(contexto, if (stockActual <= 0) "Producto agotado" else "Solo quedan $stockActual unidades", Toast.LENGTH_SHORT).show()
+                            } else {
+                                navController.agregarProducto(producto, cantidadSeleccionada)
+                                Toast.makeText(contexto, "Listo para pasar a Proceso de Pago", Toast.LENGTH_SHORT).show()
+                            }
                         },
                         colors = ButtonDefaults.buttonColors(containerColor = AzulSecundario),
                         shape = RoundedCornerShape(10.dp),
@@ -447,7 +473,7 @@ fun PantallaDetalleProducto(navController: ControladorNavegacion) {
                         Box(modifier = Modifier.size(8.dp).background(NaranjaPrincipal, CircleShape))
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
-                            text = "Stock disponible: ${producto.stock} unidades",
+                            text = textoStock,
                             fontSize = 13.sp,
                             fontWeight = FontWeight.Bold,
                             color = TextoOscuro
