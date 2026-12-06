@@ -5,22 +5,6 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 
-data class PedidoAdmin(
-    val codigo: String,
-    val usuario: String,
-    val cantidadProductos: Int,
-    val resumenProductos: String,
-    val montoTotal: Double,
-    val metodoPago: String,
-    val comprobante: String,
-    val destino: String,
-    val receptor: String,
-    val estado: String = "Pendiente de Despacho",
-    val chofer: String = "Sin asignar",
-    val placa: String = "",
-    val confirmadoPorChofer: Boolean = false
-)
-
 object GestorPedidos {
     val listaPedidos = mutableStateListOf(
         PedidoAdmin(

@@ -30,11 +30,14 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.hilt.navigation.compose.hiltViewModel
 import com.grupo2.rositaferreapp.R
 import com.grupo2.rositaferreapp.datos.GestorPedidos
+import com.grupo2.rositaferreapp.datos.ItemStock
 import com.grupo2.rositaferreapp.datos.PedidoAdmin
 import com.grupo2.rositaferreapp.navegacion.ControladorNavegacion
 import com.grupo2.rositaferreapp.ui.theme.*
+import com.grupo2.rositaferreapp.ui.viewmodel.PedidosViewModel
 import kotlin.math.roundToInt
 
 private fun formatearTotalPago(valor: Double): String {
@@ -45,9 +48,13 @@ private fun formatearTotalPago(valor: Double): String {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun PantallaPago(navController: ControladorNavegacion) {
+fun PantallaPago(
+    navController: ControladorNavegacion,
+    pedidosViewModel: PedidosViewModel = hiltViewModel()
+) {
     val contexto = LocalContext.current
     val portapapeles = LocalClipboardManager.current
+    val uiState by pedidosViewModel.uiState.collectAsState()
 
     // Estados del Método de Pago (true = Yape/Plin, false = Tarjeta)
     var esBilleteraDigital by remember { mutableStateOf(true) }
@@ -138,7 +145,7 @@ fun PantallaPago(navController: ControladorNavegacion) {
                                 navController.documentoComprobante = documentoCliente
                                 navController.nombreComprobante = nombreRazonSocial
 
-                                // 2. Registramos la compra real en GestorPedidos (lo ven Cliente y Admin al instante)
+                                // 2. Construimos el objeto del pedido
                                 val codigoGenerado = "ROS-${(10000..99999).random()}"
                                 val resumenItems = navController.listaCarrito.joinToString(", ") {
                                     "${it.cantidad}x ${it.producto.nombre}"
@@ -156,25 +163,40 @@ fun PantallaPago(navController: ControladorNavegacion) {
                                     receptor = navController.nombreReceptor.ifBlank { nombreRazonSocial },
                                     estado = "Pendiente de Despacho"
                                 )
-                                GestorPedidos.agregarPedido(nuevoPedido)
 
-                                // 3. Navegamos a la pantalla de Pago Exitoso
-                                navController.irAPagoExitoso()
+                                // 3. Descontamos el stock en AWS (inventario) y enviamos el pedido (POST /pedidos).
+                                //    Si no hay stock suficiente, se muestra el detalle y no se registra nada.
+                                val itemsStock = navController.listaCarrito.map { ItemStock(it.producto.sku, it.cantidad) }
+                                pedidosViewModel.registrarPedido(nuevoPedido, itemsStock) {
+                                    GestorPedidos.agregarPedido(nuevoPedido)
+                                    navController.irAPagoExitoso()
+                                }
                             }
                         },
+                        enabled = !uiState.isLoading,
                         colors = ButtonDefaults.buttonColors(containerColor = NaranjaPrincipal),
                         shape = RoundedCornerShape(10.dp),
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(48.dp)
                     ) {
-                        Icon(Icons.Default.Lock, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(
-                            text = "Confirmar y Pagar S/ ${formatearTotalPago(totalFinal)}",
-                            fontSize = 15.sp,
-                            fontWeight = FontWeight.Bold
-                        )
+                        if (uiState.isLoading) {
+                            CircularProgressIndicator(
+                                color = Color.White,
+                                strokeWidth = 2.dp,
+                                modifier = Modifier.size(20.dp)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text("Registrando pedido en AWS...", fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                        } else {
+                            Icon(Icons.Default.Lock, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = "Confirmar y Pagar S/ ${formatearTotalPago(totalFinal)}",
+                                fontSize = 15.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
                     }
 
                     Spacer(modifier = Modifier.height(6.dp))

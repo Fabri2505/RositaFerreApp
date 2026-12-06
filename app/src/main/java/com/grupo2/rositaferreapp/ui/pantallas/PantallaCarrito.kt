@@ -42,7 +42,9 @@ private fun formatearSoles(valor: Double): String {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun PantallaCarrito(navController: ControladorNavegacion) {
+fun PantallaCarrito(
+    navController: ControladorNavegacion
+) {
     val totalUnidades = navController.contarProductos()
     val totalProductosConIgv = navController.calcularTotalProductos()
     val costoEnvio = if (totalUnidades > 0) 15.00 else 0.00
@@ -141,7 +143,6 @@ fun PantallaCarrito(navController: ControladorNavegacion) {
                     }
                 }
 
-                // Barra de navegación inferior (5 pestañas)
                 HorizontalDivider(color = ContenedorAlto)
                 Surface(color = BlancoTarjeta, modifier = Modifier.fillMaxWidth()) {
                     Row(
@@ -152,7 +153,6 @@ fun PantallaCarrito(navController: ControladorNavegacion) {
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         ItemNavCarrito("Inicio", Icons.Default.Home, false) { navController.irACatalogo() }
-                        ItemNavCarrito("Categorías", Icons.Default.Menu, false) { navController.irACatalogo() }
                         ItemNavCarrito("Carrito", Icons.Default.ShoppingCart, true, totalUnidades) { }
                         ItemNavCarrito("Pedidos", Icons.Default.ShoppingBag, false) { navController.irAPedidos() }
                         ItemNavCarrito("Perfil", Icons.Default.Person, false) { navController.irALogin() }

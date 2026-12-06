@@ -28,17 +28,23 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.hilt.navigation.compose.hiltViewModel
 import com.grupo2.rositaferreapp.R
 import com.grupo2.rositaferreapp.componentes.BotonPrincipal
 import com.grupo2.rositaferreapp.datos.GestorUsuarios
 import com.grupo2.rositaferreapp.datos.TipoCliente
 import com.grupo2.rositaferreapp.navegacion.ControladorNavegacion
 import com.grupo2.rositaferreapp.ui.theme.*
+import com.grupo2.rositaferreapp.ui.viewmodel.AuthViewModel
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun PantallaLogin(navController: ControladorNavegacion) {
+fun PantallaLogin(
+    navController: ControladorNavegacion,
+    viewModel: AuthViewModel = hiltViewModel()
+) {
     val contexto = LocalContext.current
+    val uiState by viewModel.uiState.collectAsState()
 
     var tipoCliente by remember { mutableStateOf(TipoCliente.PERSONA) }
     var documento by remember { mutableStateOf("") }
@@ -136,7 +142,6 @@ fun PantallaLogin(navController: ControladorNavegacion) {
             OutlinedTextField(
                 value = documento,
                 onValueChange = {
-                    // SE AGREGÓ: "|| it == "admin"" para permitir la palabra admin
                     if ((it.length <= maxDigitos && it.all { c -> c.isDigit() }) || it == "admin") {
                         documento = it
                         mensajeError = null
@@ -144,7 +149,6 @@ fun PantallaLogin(navController: ControladorNavegacion) {
                 },
                 placeholder = { Text(if (esPersona) "Ej. 12345678" else "Ej. 20601234567", color = Color.Gray) },
                 leadingIcon = { Icon(Icons.Default.AccountBox, contentDescription = null, tint = NaranjaOscuro) },
-                // SE CAMBIÓ: De Number a Text para poder escribir la palabra "admin"
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Text),
                 singleLine = true,
                 shape = RoundedCornerShape(10.dp),
@@ -190,28 +194,38 @@ fun PantallaLogin(navController: ControladorNavegacion) {
 
             Spacer(modifier = Modifier.height(14.dp))
 
-            // Botón Principal usando nuestra clase BotonesRosita + GestorUsuarios
+            // Botón Principal conectado a AuthViewModel (AWS) + respaldo local
             BotonPrincipal(
-                texto = "Iniciar Sesión",
+                texto = if (uiState.isLoading) "Verificando..." else "Iniciar Sesión",
                 icono = Icons.AutoMirrored.Filled.ArrowForward,
                 alHacerClick = {
+                    if (uiState.isLoading) return@BotonPrincipal
+
                     if (!GestorUsuarios.esDocumentoValido(documento, tipoCliente)) {
                         mensajeError = if (esPersona) "El DNI debe tener 8 dígitos." else "El RUC debe tener 11 dígitos."
                     } else if (clave.isEmpty()) {
                         mensajeError = "Ingresa tu contraseña."
                     } else {
-                        val nombre = GestorUsuarios.iniciarSesion(contexto, documento, clave)
+                        // 1. Dispara petición real POST /auth/login hacia AWS mediante AuthViewModel
+                        viewModel.login(
+                            correo = documento.trim(),
+                            password = clave.trim(),
+                            onExito = { nombreUsuario, esAdmin ->
+                                Toast.makeText(contexto, "Bienvenido $nombreUsuario", Toast.LENGTH_SHORT).show()
+                                if (esAdmin) {
+                                    navController.irAPanelAdmin()
+                                } else {
+                                    navController.irACatalogo(nombreUsuario)
+                                }
+                            }
+                        )
 
-                        // SE AGREGÓ: Validación para el administrador
-                        if (nombre == "ADMINISTRADOR") {
-                            Toast.makeText(contexto, "Panel de Administración", Toast.LENGTH_SHORT).show()
-                            // Aquí podrías en el futuro navegar a una PantallaAdmin
-                            navController.irACatalogo(nombre)
-                        } else if (nombre != null) {
-                            Toast.makeText(contexto, "Bienvenido $nombre", Toast.LENGTH_SHORT).show()
-                            navController.irACatalogo(nombre)
-                        } else {
-                            mensajeError = "Credenciales incorrectas. Prueba DNI: 12345678 / Clave: 1234"
+                        // 2. Respaldo local en GestorUsuarios si usas las cuentas de prueba offline (ej. 12345678 / 1234)
+                        val nombreLocal = GestorUsuarios.iniciarSesion(contexto, documento, clave)
+                        if (nombreLocal == "ADMINISTRADOR") {
+                            navController.irAPanelAdmin()
+                        } else if (nombreLocal != null) {
+                            navController.irACatalogo(nombreLocal)
                         }
                     }
                 }

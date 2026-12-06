@@ -26,7 +26,9 @@ enum class RutaPantalla {
     PEDIDOS,
     ESTADO_PEDIDO,
     RECLAMO,
-    ADMIN_PEDIDOS
+    ADMIN_PEDIDOS,
+    ADMIN_INVENTARIO
+
 }
 
 class ControladorNavegacion {
@@ -34,7 +36,6 @@ class ControladorNavegacion {
         private set
 
     var nombreUsuarioActivo by mutableStateOf("Invitado")
-        private set
 
     var productoSeleccionado by mutableStateOf(DatosCatalogo.listaProductos[0])
         private set
@@ -70,6 +71,9 @@ class ControladorNavegacion {
     fun irAAdminProductos() { pantallaActual = RutaPantalla.ADMIN_PRODUCTOS }
     fun irARegistro() { pantallaActual = RutaPantalla.REGISTRO }
     fun irAAdminPedidos() { pantallaActual = RutaPantalla.ADMIN_PEDIDOS }
+
+    fun irAAdminInventario() { pantallaActual = RutaPantalla.ADMIN_INVENTARIO }
+
 
     fun irACatalogo(nombreUsuario: String = nombreUsuarioActivo) {
         nombreUsuarioActivo = nombreUsuario

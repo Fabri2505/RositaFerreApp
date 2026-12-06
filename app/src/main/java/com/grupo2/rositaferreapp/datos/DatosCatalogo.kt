@@ -1,11 +1,12 @@
 package com.grupo2.rositaferreapp.datos
 
+import androidx.compose.runtime.mutableStateListOf
 import com.grupo2.rositaferreapp.R
 
 object DatosCatalogo {
     val categorias = listOf("Todos", "Herramientas", "Construcción", "Gasfitería", "Electricidad", "Pinturas")
 
-    val listaProductos = listOf(
+    val listaProductos = mutableStateListOf(
         Producto(
             id = 1,
             sku = "HER-001",
@@ -157,5 +158,16 @@ object DatosCatalogo {
                     prod.marca.contains(busqueda, ignoreCase = true)
             coincideCat && coincideBusq
         }
+    }
+
+    /**
+     * Reemplaza el catálogo local por el de AWS (mismos ids que DynamoDB, incluye productos nuevos
+     * y quita los eliminados). Si la lista llega vacía no toca nada.
+     */
+    fun reemplazarDesdeServidor(lista: List<Producto>) {
+        val nueva = lista.toList() // copia: la lista puede ser la misma listaProductos (modo sin conexión)
+        if (nueva.isEmpty() || nueva == listaProductos.toList()) return
+        listaProductos.clear()
+        listaProductos.addAll(nueva)
     }
 }

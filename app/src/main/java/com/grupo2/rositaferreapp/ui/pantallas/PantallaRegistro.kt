@@ -25,6 +25,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.hilt.navigation.compose.hiltViewModel
 import com.grupo2.rositaferreapp.R
 import com.grupo2.rositaferreapp.componentes.BotonPrincipal
 import com.grupo2.rositaferreapp.componentes.BotonSecundario
@@ -33,11 +34,16 @@ import com.grupo2.rositaferreapp.datos.TipoCliente
 import com.grupo2.rositaferreapp.datos.Usuario
 import com.grupo2.rositaferreapp.navegacion.ControladorNavegacion
 import com.grupo2.rositaferreapp.ui.theme.*
+import com.grupo2.rositaferreapp.ui.viewmodel.AuthViewModel
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun PantallaRegistro(navController: ControladorNavegacion) {
+fun PantallaRegistro(
+    navController: ControladorNavegacion,
+    authViewModel: AuthViewModel = hiltViewModel()
+) {
     val contexto = LocalContext.current
+    val uiState by authViewModel.uiState.collectAsState()
 
     var tipoCliente by remember { mutableStateOf(TipoCliente.PERSONA) }
     var documento by remember { mutableStateOf("") }
@@ -178,21 +184,35 @@ fun PantallaRegistro(navController: ControladorNavegacion) {
 
             Spacer(modifier = Modifier.height(16.dp))
 
-            // Botón Crear Cuenta usando nuestra clase BotonesRosita + object GestorUsuarios
+            // Botón Crear Cuenta conectado a AWS DynamoDB (POST /auth/registro)
             BotonPrincipal(
-                texto = "Crear mi Cuenta",
+                texto = if (uiState.isLoading) "Registrando en AWS..." else "Crear mi Cuenta",
                 icono = Icons.Default.AddCircle,
-                habilitado = aceptaTerminos && GestorUsuarios.esDocumentoValido(documento, tipoCliente) && clave.length >= 4,
+                habilitado = !uiState.isLoading && aceptaTerminos && GestorUsuarios.esDocumentoValido(documento, tipoCliente) && clave.length >= 4,
                 alHacerClick = {
+                    val nombreFinal = nombreCompleto.ifEmpty { "Cliente $documento" }
                     val nuevoUsuario = Usuario(
                         documento = documento,
-                        nombre = nombreCompleto.ifEmpty { "Cliente $documento" },
+                        nombre = nombreFinal,
                         clave = clave,
                         tipo = tipoCliente
                     )
+                    // Guarda localmente como respaldo
                     GestorUsuarios.registrarUsuario(contexto, nuevoUsuario)
-                    Toast.makeText(contexto, "¡Cuenta registrada con éxito!", Toast.LENGTH_SHORT).show()
-                    navController.irALogin()
+
+                    // Envía a AWS DynamoDB (Rosita_Usuarios)
+                    authViewModel.registrar(
+                        nombre = nombreFinal,
+                        correo = documento,
+                        password = clave,
+                        telefono = celular
+                    ) {
+                        // Vincula el DNI/RUC como usuario activo para filtrar sus pedidos personales
+                        navController.nombreUsuarioActivo = documento
+                        navController.nombreReceptor = nombreFinal
+                        Toast.makeText(contexto, "¡Cuenta guardada en AWS con éxito!", Toast.LENGTH_SHORT).show()
+                        navController.irALogin()
+                    }
                 }
             )
 

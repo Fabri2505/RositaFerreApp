@@ -15,8 +15,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -31,28 +30,48 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.hilt.navigation.compose.hiltViewModel
 import com.grupo2.rositaferreapp.R
 import com.grupo2.rositaferreapp.datos.GestorPedidos
 import com.grupo2.rositaferreapp.navegacion.ControladorNavegacion
 import com.grupo2.rositaferreapp.ui.theme.*
+import com.grupo2.rositaferreapp.ui.viewmodel.PedidosViewModel
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun PantallaEstadoPedido(navController: ControladorNavegacion) {
+fun PantallaEstadoPedido(
+    navController: ControladorNavegacion,
+    pedidosViewModel: PedidosViewModel = hiltViewModel()
+) {
     val contexto = LocalContext.current
-    val pedidoAdmin = GestorPedidos.pedidoSeleccionado
+    val uiState by pedidosViewModel.uiState.collectAsState()
+
+    val pedidoSeleccionadoInicial = GestorPedidos.pedidoSeleccionado
     val pedidoLocal = navController.pedidoSeleccionado
+    val codigoBuscado = pedidoSeleccionadoInicial?.codigo ?: pedidoLocal?.codigo.orEmpty()
 
-    val estadoActual = pedidoAdmin?.estado ?: "En Camino"
-    val esTerminado = estadoActual == "Pedido Recibido"
+    // Consulta la versión más reciente desde AWS DynamoDB al abrir el seguimiento
+    LaunchedEffect(codigoBuscado) {
+        if (codigoBuscado.isNotEmpty()) {
+            pedidosViewModel.cargarPedidos(esAdmin = false)
+        }
+    }
 
-    val codigoMostrar = pedidoAdmin?.codigo ?: pedidoLocal?.codigo ?: "#ROS-2026-88492"
-    val destinoMostrar = pedidoAdmin?.destino ?: pedidoLocal?.destino ?: "${navController.direccionEntrega} - ${navController.distritoEntrega}"
-    val receptorMostrar = pedidoAdmin?.receptor ?: pedidoLocal?.receptor ?: navController.nombreReceptor
-    val cantidadMostrar = pedidoAdmin?.cantidadProductos ?: pedidoLocal?.cantidadProductos ?: 0
-    val resumenMostrar = pedidoAdmin?.resumenProductos ?: pedidoLocal?.resumenProductos ?: "Productos de Ferretería Rosita"
-    val choferMostrar = pedidoAdmin?.chofer?.takeIf { it != "Sin asignar" } ?: "Manuel Quispe Torres"
-    val placaMostrar = pedidoAdmin?.placa?.takeIf { it.isNotBlank() } ?: "B9X-721"
+    // Prioriza el pedido actualizado desde AWS; si aún no responde, usa el seleccionado localmente
+    val pedidoActualizado = uiState.pedidos.find { it.codigo == codigoBuscado } ?: pedidoSeleccionadoInicial
+
+    val estadoActual = pedidoActualizado?.estado ?: "Pendiente de Despacho"
+    val esTerminado = estadoActual.equals("Pedido Recibido", ignoreCase = true) ||
+            estadoActual.equals("Terminado", ignoreCase = true)
+    val esPendiente = estadoActual.equals("Pendiente de Despacho", ignoreCase = true)
+
+    val codigoMostrar = pedidoActualizado?.codigo ?: pedidoLocal?.codigo ?: "#ROS-2026-88492"
+    val destinoMostrar = pedidoActualizado?.destino ?: pedidoLocal?.destino ?: "${navController.direccionEntrega} - ${navController.distritoEntrega}"
+    val receptorMostrar = pedidoActualizado?.receptor ?: pedidoLocal?.receptor ?: navController.nombreReceptor
+    val cantidadMostrar = pedidoActualizado?.cantidadProductos ?: pedidoLocal?.cantidadProductos ?: 0
+    val resumenMostrar = pedidoActualizado?.resumenProductos ?: pedidoLocal?.resumenProductos ?: "Productos de Ferretería Rosita"
+    val choferMostrar = pedidoActualizado?.chofer?.takeIf { it != "Sin asignar" && it.isNotBlank() } ?: "Por asignar en almacén"
+    val placaMostrar = pedidoActualizado?.placa?.takeIf { it.isNotBlank() } ?: "Pendiente"
 
     Scaffold(
         topBar = {
@@ -75,14 +94,8 @@ fun PantallaEstadoPedido(navController: ControladorNavegacion) {
                     }
                 },
                 actions = {
-                    Box(
-                        modifier = Modifier
-                            .padding(end = 12.dp)
-                            .size(32.dp)
-                            .background(NaranjaOscuro, CircleShape),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(Icons.Default.Person, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
+                    IconButton(onClick = { pedidosViewModel.cargarPedidos(esAdmin = false) }) {
+                        Icon(Icons.Default.Refresh, contentDescription = "Actualizar estado", tint = TextoOscuro)
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = BlancoTarjeta)
@@ -114,7 +127,7 @@ fun PantallaEstadoPedido(navController: ControladorNavegacion) {
                             shape = CircleShape
                         ) {
                             Text(
-                                text = if (esTerminado) "• Terminado" else "• $estadoActual",
+                                text = if (esTerminado) "• Pedido Recibido" else "• $estadoActual",
                                 color = Color.White,
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.Bold,
@@ -144,7 +157,11 @@ fun PantallaEstadoPedido(navController: ControladorNavegacion) {
                                 color = if (esTerminado) Color(0xFF2E7D32) else NaranjaOscuro
                             )
                             Text(
-                                text = if (esTerminado) "Pedido Entregado" else "4:00 PM - 6:20 PM",
+                                text = when {
+                                    esTerminado -> "Pedido Entregado"
+                                    esPendiente -> "En preparación de despacho"
+                                    else -> "4:00 PM - 6:20 PM"
+                                },
                                 fontSize = 19.sp,
                                 fontWeight = FontWeight.ExtraBold,
                                 color = TextoOscuro
@@ -152,7 +169,11 @@ fun PantallaEstadoPedido(navController: ControladorNavegacion) {
                         }
                         Column(horizontalAlignment = Alignment.End) {
                             Text(
-                                text = if (esTerminado) "100%" else "80%",
+                                text = when {
+                                    esTerminado -> "100%"
+                                    esPendiente -> "40%"
+                                    else -> "80%"
+                                },
                                 fontSize = 18.sp,
                                 fontWeight = FontWeight.ExtraBold,
                                 color = if (esTerminado) Color(0xFF2E7D32) else NaranjaOscuro
@@ -172,7 +193,13 @@ fun PantallaEstadoPedido(navController: ControladorNavegacion) {
                     ) {
                         Box(
                             modifier = Modifier
-                                .fillMaxWidth(if (esTerminado) 1f else 0.80f)
+                                .fillMaxWidth(
+                                    when {
+                                        esTerminado -> 1f
+                                        esPendiente -> 0.40f
+                                        else -> 0.80f
+                                    }
+                                )
                                 .fillMaxHeight()
                                 .background(
                                     color = if (esTerminado) Color(0xFF2E7D32) else NaranjaPrincipal,
@@ -185,7 +212,7 @@ fun PantallaEstadoPedido(navController: ControladorNavegacion) {
 
             Spacer(modifier = Modifier.height(12.dp))
 
-            // 2. LÍNEA DE TIEMPO DEL PEDIDO (SOLO 3 ETAPAS)
+            // 2. LÍNEA DE TIEMPO DEL PEDIDO (3 ETAPAS SINCRONIZADAS CON AWS)
             Surface(
                 color = BlancoTarjeta,
                 shape = RoundedCornerShape(14.dp),
@@ -200,7 +227,7 @@ fun PantallaEstadoPedido(navController: ControladorNavegacion) {
                     ) {
                         Text("Seguimiento del Pedido", fontSize = 15.sp, fontWeight = FontWeight.ExtraBold, color = TextoOscuro)
                         Text(
-                            text = if (esTerminado) "Terminado" else "3 Etapas",
+                            text = if (esTerminado) "Terminado ✓" else "3 Etapas",
                             fontSize = 11.sp,
                             fontWeight = if (esTerminado) FontWeight.Bold else FontWeight.Normal,
                             color = if (esTerminado) Color(0xFF2E7D32) else TextoSecundario
@@ -218,19 +245,21 @@ fun PantallaEstadoPedido(navController: ControladorNavegacion) {
                     )
 
                     FilaEtapaSimple(
-                        titulo = "2. En Preparación (3 días hábiles)",
-                        descripcion = "Materiales embalados en almacén central.",
-                        completado = true,
-                        activo = false,
+                        titulo = if (esPendiente) "2. Pendiente de Despacho" else "2. Despachado en Almacén",
+                        descripcion = if (esPendiente) "Esperando asignación de chofer y unidad."
+                        else "Materiales cargados y asignados a reparto.",
+                        completado = !esPendiente,
+                        activo = esPendiente,
                         mostrarLineaAbajo = true
                     )
 
                     FilaEtapaSimple(
-                        titulo = if (esTerminado) "3. Terminado" else "3. En Camino",
+                        titulo = if (esTerminado) "3. Pedido Recibido" else "3. En Camino",
                         descripcion = if (esTerminado) "Pedido entregado y recibido correctamente."
+                        else if (esPendiente) "Se activará cuando el chofer salga a ruta."
                         else "Tu pedido va en ruta hacia tu dirección.",
                         completado = esTerminado,
-                        activo = !esTerminado,
+                        activo = !esTerminado && !esPendiente,
                         mostrarLineaAbajo = false
                     )
                 }
@@ -238,7 +267,7 @@ fun PantallaEstadoPedido(navController: ControladorNavegacion) {
 
             Spacer(modifier = Modifier.height(12.dp))
 
-            // 3. MAPA GPS EN CAMINO (Se oculta si ya es "Pedido Recibido") + CONDUCTOR Y PLACA
+            // 3. MAPA GPS EN CAMINO (Se oculta si ya es "Pedido Recibido" o si aún no tiene chofer)
             Surface(
                 color = BlancoTarjeta,
                 shape = RoundedCornerShape(14.dp),
@@ -246,7 +275,7 @@ fun PantallaEstadoPedido(navController: ControladorNavegacion) {
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(modifier = Modifier.padding(14.dp)) {
-                    if (!esTerminado) {
+                    if (!esTerminado && !esPendiente) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
@@ -271,7 +300,7 @@ fun PantallaEstadoPedido(navController: ControladorNavegacion) {
                         Spacer(modifier = Modifier.height(12.dp))
                     }
 
-                    // Datos sencillos del Conductor y Placa (siempre visibles)
+                    // Datos del Conductor y Placa sincronizados desde AWS
                     Surface(color = ContenedorBajo, shape = RoundedCornerShape(10.dp), modifier = Modifier.fillMaxWidth()) {
                         Row(
                             modifier = Modifier.padding(12.dp),
@@ -304,15 +333,17 @@ fun PantallaEstadoPedido(navController: ControladorNavegacion) {
                                 }
                             }
 
-                            IconButton(
-                                onClick = {
-                                    Toast.makeText(contexto, "Llamando al conductor $choferMostrar...", Toast.LENGTH_SHORT).show()
-                                },
-                                modifier = Modifier
-                                    .size(38.dp)
-                                    .background(AzulSecundario, CircleShape)
-                            ) {
-                                Icon(Icons.Default.Phone, contentDescription = "Llamar", tint = Color.White, modifier = Modifier.size(18.dp))
+                            if (choferMostrar != "Por asignar en almacén") {
+                                IconButton(
+                                    onClick = {
+                                        Toast.makeText(contexto, "Llamando al conductor $choferMostrar...", Toast.LENGTH_SHORT).show()
+                                    },
+                                    modifier = Modifier
+                                        .size(38.dp)
+                                        .background(AzulSecundario, CircleShape)
+                                ) {
+                                    Icon(Icons.Default.Phone, contentDescription = "Llamar", tint = Color.White, modifier = Modifier.size(18.dp))
+                                }
                             }
                         }
                     }
@@ -444,9 +475,17 @@ private fun FilaEtapaSimple(
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
-                    imageVector = if (activo) Icons.Default.Place else Icons.Default.Check,
+                    imageVector = when {
+                        activo -> Icons.Default.Place
+                        completado -> Icons.Default.Check
+                        else -> Icons.Default.Schedule
+                    },
                     contentDescription = null,
-                    tint = if (activo) Color.White else verde,
+                    tint = when {
+                        activo -> Color.White
+                        completado -> verde
+                        else -> TextoSecundario
+                    },
                     modifier = Modifier.size(15.dp)
                 )
             }
@@ -455,7 +494,7 @@ private fun FilaEtapaSimple(
                     modifier = Modifier
                         .width(2.dp)
                         .height(34.dp)
-                        .background(verde.copy(alpha = 0.4f))
+                        .background(if (completado) verde.copy(alpha = 0.4f) else ContenedorAlto)
                 )
             }
         }
@@ -482,7 +521,6 @@ private fun FilaEtapaSimple(
     }
 }
 
-// Mapa lejano con ruta de pista y emoji de camión avanzando lento sin retroceder
 @Composable
 private fun MapaRutaEnCamino() {
     val transicion = rememberInfiniteTransition(label = "rutaGps")
@@ -506,7 +544,6 @@ private fun MapaRutaEnCamino() {
         val anchoPx = constraints.maxWidth.toFloat()
         val altoPx = constraints.maxHeight.toFloat()
 
-        // Puntos clave de la pista: Almacén -> Esquina (giro) -> Cliente
         val puntoInicio = Offset(anchoPx * 0.14f, altoPx * 0.30f)
         val puntoEsquina = Offset(anchoPx * 0.68f, altoPx * 0.30f)
         val puntoCliente = Offset(anchoPx * 0.68f, altoPx * 0.76f)
@@ -529,12 +566,10 @@ private fun MapaRutaEnCamino() {
             val w = size.width
             val h = size.height
 
-            // Áreas verdes (parques lejanos)
             drawCircle(color = Color(0xFFD4EFDF), radius = 32f, center = Offset(w * 0.42f, h * 0.14f))
             drawCircle(color = Color(0xFFD4EFDF), radius = 40f, center = Offset(w * 0.25f, h * 0.72f))
             drawCircle(color = Color(0xFFD4EFDF), radius = 30f, center = Offset(w * 0.88f, h * 0.55f))
 
-            // Red de calles lejanas (cuadrícula urbana)
             drawLine(color = Color.White, start = Offset(0f, h * 0.30f), end = Offset(w, h * 0.30f), strokeWidth = 18f)
             drawLine(color = Color.White, start = Offset(0f, h * 0.62f), end = Offset(w, h * 0.62f), strokeWidth = 10f)
             drawLine(color = Color.White, start = Offset(0f, h * 0.86f), end = Offset(w, h * 0.86f), strokeWidth = 10f)
@@ -544,7 +579,6 @@ private fun MapaRutaEnCamino() {
             drawLine(color = Color.White, start = Offset(w * 0.68f, 0f), end = Offset(w * 0.68f, h), strokeWidth = 18f)
             drawLine(color = Color.White, start = Offset(w * 0.90f, 0f), end = Offset(w * 0.90f, h), strokeWidth = 10f)
 
-            // Pista resaltada de la ruta del pedido
             drawLine(
                 color = AzulSecundario.copy(alpha = 0.35f),
                 start = puntoInicio,
@@ -558,7 +592,6 @@ private fun MapaRutaEnCamino() {
                 strokeWidth = 12f
             )
 
-            // Línea punteada central
             drawLine(
                 color = AzulSecundario,
                 start = puntoInicio,
@@ -574,14 +607,11 @@ private fun MapaRutaEnCamino() {
                 pathEffect = PathEffect.dashPathEffect(floatArrayOf(10f, 8f), 0f)
             )
 
-            // Punto azul: Almacén Rosita
             drawCircle(color = AzulSecundario, radius = 11f, center = puntoInicio)
-            // Punto verde: Ubicación del Cliente
             drawCircle(color = Color(0xFF2E7D32).copy(alpha = 0.25f), radius = 24f, center = puntoCliente)
             drawCircle(color = Color(0xFF2E7D32), radius = 12f, center = puntoCliente)
         }
 
-        // Etiqueta fija en el punto del cliente
         val densidad = LocalDensity.current
         val clienteXdp = with(densidad) { puntoCliente.x.toDp() }
         val clienteYdp = with(densidad) { puntoCliente.y.toDp() }
@@ -599,7 +629,6 @@ private fun MapaRutaEnCamino() {
             )
         }
 
-        // Emoji de camión avanzando por la pista
         val camionXdp = with(densidad) { posicionCamion.x.toDp() }
         val camionYdp = with(densidad) { posicionCamion.y.toDp() }
         Box(
@@ -613,7 +642,6 @@ private fun MapaRutaEnCamino() {
             Text(text = "🚚", fontSize = 15.sp)
         }
 
-        // Etiqueta inferior dentro del mapa
         Surface(
             color = BlancoTarjeta.copy(alpha = 0.95f),
             shape = CircleShape,

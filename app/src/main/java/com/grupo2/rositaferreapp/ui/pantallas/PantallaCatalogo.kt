@@ -16,6 +16,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -26,11 +27,14 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.hilt.navigation.compose.hiltViewModel
 import com.grupo2.rositaferreapp.R
+import com.grupo2.rositaferreapp.componentes.LoadingScreen
 import com.grupo2.rositaferreapp.datos.DatosCatalogo
 import com.grupo2.rositaferreapp.datos.Producto
 import com.grupo2.rositaferreapp.navegacion.ControladorNavegacion
 import com.grupo2.rositaferreapp.ui.theme.*
+import com.grupo2.rositaferreapp.ui.viewmodel.CatalogoViewModel
 import kotlin.math.roundToInt
 
 private fun formatearPrecio(valor: Double): String {
@@ -41,14 +45,45 @@ private fun formatearPrecio(valor: Double): String {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun PantallaCatalogo(navController: ControladorNavegacion) {
+fun PantallaCatalogo(
+    navController: ControladorNavegacion,
+    viewModel: CatalogoViewModel = hiltViewModel()
+) {
+    val uiState by viewModel.uiState.collectAsState()
+
     var categoriaActual by remember { mutableStateOf("Todos") }
     var textoBuscar by remember { mutableStateOf("") }
     var pestanaInferior by remember { mutableStateOf("Inicio") }
 
     val favoritos = remember { mutableStateListOf<Int>() }
 
-    val listaFiltrada = DatosCatalogo.filtrarProductos(categoriaActual, textoBuscar)
+    // Sincroniza los cambios de AWS con DatosCatalogo cuando llegan del servidor
+    LaunchedEffect(uiState.productos) {
+        if (uiState.productos.isNotEmpty()) {
+            uiState.productos.forEach { prodAws ->
+                val idx = DatosCatalogo.listaProductos.indexOfFirst { it.id == prodAws.id }
+                if (idx != -1) {
+                    DatosCatalogo.listaProductos[idx] = prodAws
+                }
+            }
+        }
+    }
+
+    if (uiState.isLoading && DatosCatalogo.listaProductos.isEmpty()) {
+        LoadingScreen("Cargando catálogo desde el servidor...")
+        return
+    }
+
+    // Usa DatosCatalogo.listaProductos (reactivo en tiempo real tanto con AWS como con Admin)
+    val listaFiltrada = DatosCatalogo.listaProductos.filter { producto ->
+        val coincideCategoria = categoriaActual == "Todos" || producto.categoria == categoriaActual
+        val coincideBusqueda = textoBuscar.isBlank() ||
+                producto.nombre.contains(textoBuscar, ignoreCase = true) ||
+                producto.marca.contains(textoBuscar, ignoreCase = true) ||
+                producto.sku.contains(textoBuscar, ignoreCase = true)
+        coincideCategoria && coincideBusqueda
+    }
+
     val totalUnidades = navController.contarProductos()
     val totalPagar = navController.calcularTotalProductos()
 
@@ -108,7 +143,6 @@ fun PantallaCatalogo(navController: ControladorNavegacion) {
                     }
                 }
 
-                // Barra de navegación inferior (Inicio, Categorías, Carrito, Pedidos, Perfil)
                 HorizontalDivider(color = ContenedorAlto)
                 Surface(color = BlancoTarjeta, modifier = Modifier.fillMaxWidth()) {
                     Row(
@@ -123,12 +157,6 @@ fun PantallaCatalogo(navController: ControladorNavegacion) {
                             icono = Icons.Default.Home,
                             activo = pestanaInferior == "Inicio",
                             alClick = { pestanaInferior = "Inicio" }
-                        )
-                        ItemBarraInferior(
-                            titulo = "Categorías",
-                            icono = Icons.Default.Menu,
-                            activo = pestanaInferior == "Categorías",
-                            alClick = { pestanaInferior = "Categorías" }
                         )
                         ItemBarraInferior(
                             titulo = "Carrito",
@@ -162,7 +190,6 @@ fun PantallaCatalogo(navController: ControladorNavegacion) {
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 16.dp, vertical = 12.dp)
         ) {
-            // 1. Buscador
             OutlinedTextField(
                 value = textoBuscar,
                 onValueChange = { textoBuscar = it },
@@ -175,7 +202,6 @@ fun PantallaCatalogo(navController: ControladorNavegacion) {
 
             Spacer(modifier = Modifier.height(10.dp))
 
-            // 2. Chips de Categorías
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -204,7 +230,6 @@ fun PantallaCatalogo(navController: ControladorNavegacion) {
 
             Spacer(modifier = Modifier.height(16.dp))
 
-            // 3. Título "Productos Más Vendidos" + "Filtrar v"
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -239,7 +264,6 @@ fun PantallaCatalogo(navController: ControladorNavegacion) {
 
             Spacer(modifier = Modifier.height(12.dp))
 
-            // 4. Cuadrícula de 2 columnas usando chunked(2)
             val filasDeDos = listaFiltrada.chunked(2)
             filasDeDos.forEach { parProductos ->
                 Row(
@@ -254,11 +278,15 @@ fun PantallaCatalogo(navController: ControladorNavegacion) {
                             producto = prod,
                             cantidad = cantidad,
                             esFavorito = esFavorito,
-                            alVerDetalle = { navController.irADetalle(prod) },
+                            alVerDetalle = { if (prod.stock > 0) navController.irADetalle(prod) },
                             alToggleFavorito = {
                                 if (esFavorito) favoritos.remove(prod.id) else favoritos.add(prod.id)
                             },
-                            alAgregar = { navController.agregarProducto(prod) },
+                            alAgregar = {
+                                if (cantidad < prod.stock) {
+                                    navController.agregarProducto(prod)
+                                }
+                            },
                             alQuitar = { navController.quitarProducto(prod) },
                             modifier = Modifier.weight(1f)
                         )
@@ -284,13 +312,15 @@ private fun TarjetaProductoGrid(
     alQuitar: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val estaAgotado = producto.stock <= 0
+
     Surface(
         color = BlancoTarjeta,
         shape = RoundedCornerShape(14.dp),
         shadowElevation = 2.dp,
         modifier = modifier
             .clip(RoundedCornerShape(14.dp))
-            .clickable { alVerDetalle() }
+            .clickable(enabled = !estaAgotado) { alVerDetalle() }
     ) {
         Column(modifier = Modifier.padding(10.dp)) {
             Box(
@@ -307,22 +337,42 @@ private fun TarjetaProductoGrid(
                     modifier = Modifier
                         .fillMaxSize()
                         .padding(6.dp)
+                        .alpha(if (estaAgotado) 0.45f else 1f)
                 )
 
-                Surface(
-                    color = if (producto.esEtiquetaNaranja) NaranjaOscuro else AzulSecundario,
-                    shape = RoundedCornerShape(6.dp),
-                    modifier = Modifier
-                        .align(Alignment.TopStart)
-                        .padding(6.dp)
-                ) {
-                    Text(
-                        text = producto.etiqueta,
-                        color = Color.White,
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.Bold,
-                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
-                    )
+                // Etiqueta roja AGOTADO si stock == 0, o la etiqueta normal si hay stock
+                if (estaAgotado) {
+                    Surface(
+                        color = Color(0xFFD32F2F),
+                        shape = RoundedCornerShape(6.dp),
+                        modifier = Modifier
+                            .align(Alignment.TopStart)
+                            .padding(6.dp)
+                    ) {
+                        Text(
+                            text = "AGOTADO",
+                            color = Color.White,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
+                        )
+                    }
+                } else if (producto.etiqueta.isNotBlank()) {
+                    Surface(
+                        color = if (producto.esEtiquetaNaranja) NaranjaOscuro else AzulSecundario,
+                        shape = RoundedCornerShape(6.dp),
+                        modifier = Modifier
+                            .align(Alignment.TopStart)
+                            .padding(6.dp)
+                    ) {
+                        Text(
+                            text = producto.etiqueta,
+                            color = Color.White,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
+                        )
+                    }
                 }
 
                 Surface(
@@ -348,10 +398,10 @@ private fun TarjetaProductoGrid(
             Spacer(modifier = Modifier.height(8.dp))
 
             Text(
-                text = "${producto.marca} •${producto.subtituloMarca}",
+                text = if (producto.subtituloMarca.isNotBlank()) "${producto.marca} •${producto.subtituloMarca}" else producto.marca,
                 fontSize = 10.sp,
                 fontWeight = FontWeight.Bold,
-                color = NaranjaOscuro,
+                color = if (estaAgotado) Color.Gray else NaranjaOscuro,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
@@ -362,7 +412,7 @@ private fun TarjetaProductoGrid(
                 text = producto.nombre,
                 fontSize = 13.sp,
                 fontWeight = FontWeight.Bold,
-                color = TextoOscuro,
+                color = if (estaAgotado) Color.Gray else TextoOscuro,
                 maxLines = 2,
                 minLines = 2,
                 lineHeight = 16.sp,
@@ -383,20 +433,39 @@ private fun TarjetaProductoGrid(
                 text = "S/ ${formatearPrecio(producto.precio)}",
                 fontSize = 17.sp,
                 fontWeight = FontWeight.ExtraBold,
-                color = NaranjaOscuro
+                color = if (estaAgotado) Color.Gray else NaranjaOscuro
             )
 
             Text(
-                text = producto.detalleExtra,
+                text = if (estaAgotado) "Sin stock disponible" else producto.detalleExtra,
                 fontSize = 10.sp,
-                color = TextoSecundario,
+                color = if (estaAgotado) Color(0xFFD32F2F) else TextoSecundario,
+                fontWeight = if (estaAgotado) FontWeight.Bold else FontWeight.Normal,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
 
             Spacer(modifier = Modifier.height(8.dp))
 
-            if (cantidad == 0) {
+            if (estaAgotado) {
+                Button(
+                    onClick = { },
+                    enabled = false,
+                    colors = ButtonDefaults.buttonColors(
+                        disabledContainerColor = Color(0xFFEEEEEE),
+                        disabledContentColor = Color(0xFF9E9E9E)
+                    ),
+                    shape = RoundedCornerShape(8.dp),
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(36.dp)
+                ) {
+                    Icon(Icons.Default.Block, contentDescription = null, modifier = Modifier.size(15.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text("Agotado", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                }
+            } else if (cantidad == 0) {
                 Button(
                     onClick = alAgregar,
                     colors = ButtonDefaults.buttonColors(containerColor = NaranjaPrincipal),
@@ -423,8 +492,17 @@ private fun TarjetaProductoGrid(
                         Text("-", fontWeight = FontWeight.ExtraBold, color = NaranjaOscuro, fontSize = 16.sp)
                     }
                     Text("$cantidad", fontWeight = FontWeight.Bold, fontSize = 13.sp, color = TextoOscuro)
-                    IconButton(onClick = alAgregar, modifier = Modifier.size(32.dp)) {
-                        Text("+", fontWeight = FontWeight.ExtraBold, color = NaranjaOscuro, fontSize = 16.sp)
+                    IconButton(
+                        onClick = alAgregar,
+                        enabled = cantidad < producto.stock,
+                        modifier = Modifier.size(32.dp)
+                    ) {
+                        Text(
+                            "+",
+                            fontWeight = FontWeight.ExtraBold,
+                            color = if (cantidad < producto.stock) NaranjaOscuro else Color.Gray,
+                            fontSize = 16.sp
+                        )
                     }
                 }
             }

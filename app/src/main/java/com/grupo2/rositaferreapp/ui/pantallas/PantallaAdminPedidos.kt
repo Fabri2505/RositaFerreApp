@@ -2,11 +2,9 @@ package com.grupo2.rositaferreapp.ui.pantallas
 
 import android.widget.Toast
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -23,11 +21,13 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.hilt.navigation.compose.hiltViewModel
 import com.grupo2.rositaferreapp.R
 import com.grupo2.rositaferreapp.datos.GestorPedidos
 import com.grupo2.rositaferreapp.datos.PedidoAdmin
 import com.grupo2.rositaferreapp.navegacion.ControladorNavegacion
 import com.grupo2.rositaferreapp.ui.theme.*
+import com.grupo2.rositaferreapp.ui.viewmodel.PedidosViewModel
 
 data class ChoferReparto(
     val nombre: String,
@@ -37,9 +37,18 @@ data class ChoferReparto(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun PantallaAdminPedidos(navController: ControladorNavegacion) {
+fun PantallaAdminPedidos(
+    navController: ControladorNavegacion,
+    pedidosViewModel: PedidosViewModel = hiltViewModel()
+) {
     val contexto = LocalContext.current
+    val uiState by pedidosViewModel.uiState.collectAsState()
     var filtroEstado by remember { mutableStateOf("Todos") }
+
+    // Carga los pedidos reales desde AWS DynamoDB al abrir la pantalla
+    LaunchedEffect(Unit) {
+        pedidosViewModel.cargarPedidos(esAdmin = true)
+    }
 
     val listaChoferes = remember {
         listOf(
@@ -78,18 +87,21 @@ fun PantallaAdminPedidos(navController: ControladorNavegacion) {
                     }
                 },
                 actions = {
-                    IconButton(onClick = { }) {
-                        Icon(Icons.Default.Notifications, contentDescription = "Alertas")
+                    IconButton(onClick = { pedidosViewModel.cargarPedidos(esAdmin = true) }) {
+                        Icon(Icons.Default.Refresh, contentDescription = "Actualizar pedidos", tint = TextoOscuro)
                     }
-                    Box(
+                    Surface(
+                        color = Color(0xFFFDECEA),
+                        shape = RoundedCornerShape(8.dp),
                         modifier = Modifier
                             .padding(end = 12.dp)
-                            .size(32.dp)
-                            .background(NaranjaOscuro, CircleShape)
-                            .clickable { navController.irABienvenida() },
-                        contentAlignment = Alignment.Center
+                            .clickable { navController.irABienvenida() }
                     ) {
-                        Icon(Icons.Default.Person, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
+                        Row(modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Default.ExitToApp, contentDescription = "Cerrar Sesión", tint = Color(0xFFD32F2F), modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text("Salir", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color(0xFFD32F2F))
+                        }
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = BlancoTarjeta)
@@ -104,9 +116,8 @@ fun PantallaAdminPedidos(navController: ControladorNavegacion) {
                 ) {
                     ItemBarraInferiorAdminPedidos("Dashboard", Icons.Default.Menu, false) { navController.irAPanelAdmin() }
                     ItemBarraInferiorAdminPedidos("Productos", Icons.Default.ShoppingCart, false) { navController.irAAdminProductos() }
-                    ItemBarraInferiorAdminPedidos("Inventario", Icons.Default.Home, false) { }
+                    ItemBarraInferiorAdminPedidos("Inventario", Icons.Default.Home, false) { navController.irAAdminInventario() }
                     ItemBarraInferiorAdminPedidos("Pedidos", Icons.Default.List, true) { }
-                    ItemBarraInferiorAdminPedidos("Ajustes", Icons.Default.Settings, false) { }
                 }
             }
         },
@@ -146,11 +157,16 @@ fun PantallaAdminPedidos(navController: ControladorNavegacion) {
 
             Spacer(modifier = Modifier.height(16.dp))
 
-            val pedidosFiltrados = GestorPedidos.listaPedidos.filter {
+            val listaActual = uiState.pedidos.ifEmpty { GestorPedidos.listaPedidos }
+            val pedidosFiltrados = listaActual.filter {
                 filtroEstado == "Todos" || it.estado.equals(filtroEstado, ignoreCase = true)
             }
 
-            if (pedidosFiltrados.isEmpty()) {
+            if (uiState.isLoading && listaActual.isEmpty()) {
+                Box(modifier = Modifier.fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) {
+                    CircularProgressIndicator(color = NaranjaPrincipal)
+                }
+            } else if (pedidosFiltrados.isEmpty()) {
                 Surface(color = BlancoTarjeta, shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth()) {
                     Column(modifier = Modifier.padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                         Icon(Icons.Default.ShoppingCart, contentDescription = null, tint = Color.Gray, modifier = Modifier.size(36.dp))
@@ -164,16 +180,16 @@ fun PantallaAdminPedidos(navController: ControladorNavegacion) {
                         pedido = pedido,
                         choferes = listaChoferes,
                         onAsignarChofer = { chofer ->
-                            GestorPedidos.asignarChofer(pedido.codigo, chofer.nombre, chofer.placa)
-                            Toast.makeText(contexto, "Chofer ${chofer.nombre} asignado", Toast.LENGTH_SHORT).show()
+                            pedidosViewModel.asignarChofer(pedido.codigo, chofer.nombre, chofer.placa)
+                            Toast.makeText(contexto, "Chofer ${chofer.nombre} asignado en AWS", Toast.LENGTH_SHORT).show()
                         },
                         onConfirmarConductor = {
-                            GestorPedidos.confirmarEntregaChofer(pedido.codigo)
-                            Toast.makeText(contexto, "Conductor confirmó entrega en obra/destino", Toast.LENGTH_SHORT).show()
+                            pedidosViewModel.confirmarEntregaChofer(pedido.codigo)
+                            Toast.makeText(contexto, "Conductor confirmó entrega en AWS", Toast.LENGTH_SHORT).show()
                         },
                         onAceptarRecibido = {
-                            GestorPedidos.aceptarPedidoRecibidoAdmin(pedido.codigo)
-                            Toast.makeText(contexto, "Pedido aceptado y cerrado como Recibido", Toast.LENGTH_SHORT).show()
+                            pedidosViewModel.confirmarPedidoRecibido(pedido.codigo)
+                            Toast.makeText(contexto, "Pedido cerrado como Recibido en AWS", Toast.LENGTH_SHORT).show()
                         }
                     )
                     Spacer(modifier = Modifier.height(14.dp))
@@ -196,7 +212,7 @@ private fun TarjetaPedidoAdmin(
     }
     var menuExpandido by remember { mutableStateOf(false) }
 
-    val esRecibido = pedido.estado == "Pedido Recibido"
+    val esRecibido = pedido.estado.equals("Pedido Recibido", ignoreCase = true)
 
     Surface(
         color = BlancoTarjeta,
