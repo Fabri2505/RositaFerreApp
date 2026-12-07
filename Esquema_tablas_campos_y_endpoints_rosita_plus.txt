@@ -1,0 +1,363 @@
+================================================================================
+PROYECTO: ROSITA PLUS - CORPORACIÓN FERRETERÍA ROSITA S.A.C.
+ARQUITECTURA: Android (Kotlin + Jetpack Compose) + AWS Serverless
+BASE URL API GATEWAY: https://vzk4sumwd6.execute-api.us-east-1.amazonaws.com/
+BASE DE DATOS: Amazon DynamoDB (NoSQL)
+FUNCIONES LAMBDA (Python):
+  - lambda_rosita-auth.py       (rosita-auth-lambda)
+  - lambda_rosita-productos.py  (rosita-productos-lambda)
+  - lambda_inventario.py        (lamdba_inventario)
+  - lambda_rosita-pedidos.py    (rosita-pedidos-lambda)
+================================================================================
+
+FORMATO ESTÁNDAR DE RESPUESTA HTTP:
+{
+  "success": Boolean,
+  "data": Object | Array,
+  "message": String,
+  "timestamp": String (ISO-8601 UTC)
+}
+
+================================================================================
+1. TABLAS EN AMAZON DYNAMODB (NOMBRES Y CAMPOS REALES)
+================================================================================
+
+--------------------------------------------------------------------------------
+TABLA 1: Rosita_Usuarios
+--------------------------------------------------------------------------------
+- documento | String  | PK | Requerido (DNI, RUC, correo o "admin")
+- nombre    | String  |    | Requerido
+- correo    | String  |    | Requerido
+- password  | String  |    | Requerido (se omite en GET /usuarios)
+- telefono  | String  |    | Opcional (default "")
+- tipo      | String  |    | Requerido (default "PERSONA")
+- rol       | String  |    | Requerido ("ADMIN" si documento == "admin", sino "CLIENTE")
+
+--------------------------------------------------------------------------------
+TABLA 2: Rosita_Productos
+--------------------------------------------------------------------------------
+- id                | String  | PK | Requerido (String numérico: "1", "2", ...)
+- sku               | String  |    | Requerido (ej. "HER-001", "CON-014")
+- nombre            | String  |    | Requerido
+- marca             | String  |    | Opcional (default "")
+- subtituloMarca    | String  |    | Opcional (default "")
+- categoria         | String  |    | Requerido ("Herramientas", "Construcción", "Gasfitería", "Pinturas", "Electricidad")
+- precio            | Decimal |    | Requerido (2 decimales)
+- precioAnterior    | Decimal |    | Opcional (2 decimales)
+- stock             | Number  |    | Requerido (Entero >= 0; umbral crítico STOCK_MINIMO = 30)
+- descripcion       | String  |    | Opcional (default "")
+- etiqueta          | String  |    | Requerido ("Agotado", "Stock Bajo", "Disponible", "Nuevo", etc.)
+- etiquetaComercial | String  |    | Opcional (guarda etiqueta original cuando stock < 30)
+- detalleExtra      | String  |    | Requerido (ej. "Stock: 45 und", "Agotado")
+- esEtiquetaNaranja | Boolean |    | Requerido (default false)
+- incluyeCaja       | List    |    | Opcional (Lista de Strings)
+
+--------------------------------------------------------------------------------
+TABLA 3: Rosita_Pedidos
+--------------------------------------------------------------------------------
+- codigo              | String  | PK | Requerido (ej. "ROS-1733530000" o "#ROS-2026-88492")
+- usuario             | String  |    | Requerido
+- cantidadProductos   | Number  |    | Requerido (Entero)
+- resumenProductos    | String  |    | Requerido
+- montoTotal          | Decimal |    | Requerido
+- metodoPago          | String  |    | Requerido
+- comprobante         | String  |    | Requerido
+- destino             | String  |    | Requerido
+- receptor            | String  |    | Requerido
+- estado              | String  |    | Requerido ("Pendiente de Despacho", "En Camino", "Entregado por Chofer", "Pedido Recibido")
+- chofer              | String  |    | Requerido (default "Sin asignar")
+- placa               | String  |    | Opcional (default "")
+- confirmadoPorChofer | Boolean |    | Requerido (default false)
+
+
+================================================================================
+2. ENDPOINTS DE LA API REST (IMPLEMENTACIÓN REAL EN AWS LAMBDA)
+================================================================================
+
+--------------------------------------------------------------------------------
+MÓDULO 1: AUTENTICACIÓN Y USUARIOS (lambda_rosita-auth.py)
+--------------------------------------------------------------------------------
+
+1. POST /auth/registro
+   - Descripción: Registra un usuario en Rosita_Usuarios y genera token JWT simulado.
+   - Entrada (JSON Body):
+     {
+       "documento": "72849102",        // Opcional (si no se envía, usa "correo" como PK)
+       "nombre": "Carlos Mendoza",
+       "correo": "carlos@correo.com",
+       "password": "Password123",
+       "telefono": "987654321",
+       "tipo": "PERSONA"               // Opcional (default "PERSONA")
+     }
+   - Salida (200 OK):
+     { "success": true, "data": { "token": "jwt-rosita-72849102", "nombre": "Carlos Mendoza", "correo": "carlos@correo.com", "rol": "CLIENTE" }, "message": "Usuario registrado correctamente" }
+   - Errores: 400 (Documento o correo obligatorio).
+
+2. POST /auth/login
+   - Descripción: Valida credenciales contra la clave primaria 'documento' en Rosita_Usuarios.
+   - Entrada (JSON Body):
+     {
+       "correo": "carlos@correo.com",  // Acepta 'correo' o 'documento'
+       "password": "Password123"
+     }
+   - Salida (200 OK):
+     { "success": true, "data": { "token": "jwt-rosita-...", "nombre": "...", "correo": "...", "rol": "CLIENTE" }, "message": "Inicio de sesión exitoso" }
+   - Errores: 401 (Credenciales incorrectas).
+
+3. GET /auth/perfil
+   - Descripción: Obtiene el perfil del usuario extrayendo el documento del header Authorization.
+   - Headers: Authorization: Bearer jwt-rosita-{documento}
+   - Entrada: Ninguna
+   - Salida (200 OK):
+     { "success": true, "data": { "token": "jwt-rosita-...", "nombre": "...", "correo": "...", "rol": "..." } }
+   - Errores: 401 (Token inválido o no enviado).
+
+4. GET /usuarios
+   - Descripción: Lista todos los usuarios registrados en Rosita_Usuarios (omite el campo password).
+   - Entrada: Ninguna
+   - Salida (200 OK):
+     { "success": true, "data": { "items": [ { "documento": "...", "nombre": "...", "correo": "...", "telefono": "...", "tipo": "...", "rol": "..." } ], "total": 5 } }
+
+
+--------------------------------------------------------------------------------
+MÓDULO 2: PRODUCTOS Y CATEGORÍAS (lambda_rosita-productos.py)
+--------------------------------------------------------------------------------
+
+5. GET /categorias
+   - Descripción: Devuelve la lista fija de categorías válidas del catálogo.
+   - Entrada: Ninguna
+   - Salida (200 OK):
+     { "success": true, "data": ["Todos", "Herramientas", "Construcción", "Gasfitería", "Pinturas", "Electricidad"] }
+
+6. GET /productos
+   - Descripción: Lista productos ordenados por ID numérico. Soporta búsqueda y filtro por categoría.
+   - Parámetros Query (Opcionales): ?categoria=Herramientas&q=taladro
+   - Salida (200 OK):
+     { "success": true, "data": { "items": [ {Producto} ], "nextKey": null } }
+
+7. GET /productos/{id}
+   - Descripción: Obtiene el detalle de un producto buscando por ID ("2") o por SKU ("HER-001").
+   - Parámetros de Ruta (Path): id (String - ID numérico o SKU)
+   - Salida (200 OK):
+     { "success": true, "data": { "id": "1", "sku": "HER-001", "nombre": "...", "precio": 489.9, "stock": 18, ... } }
+   - Errores: 404 (Producto no encontrado).
+
+8. GET /admin/productos
+   - Descripción: Lista todos los productos para el panel administrativo (misma estructura que GET /productos).
+   - Parámetros Query (Opcionales): ?categoria=...&q=...
+   - Salida (200 OK):
+     { "success": true, "data": { "items": [ {Producto} ], "nextKey": null } }
+
+9. POST /admin/productos
+   - Descripción: Crea un producto nuevo en Rosita_Productos. Autogenera ID si choca o es 0, y valida SKU único.
+   - Entrada (JSON Body - obligatorios: nombre, categoria, precio):
+     {
+       "sku": "HER-050",
+       "nombre": "Taladro Percutor Bosch",
+       "marca": "BOSCH",
+       "subtituloMarca": "Profesional",
+       "categoria": "Herramientas",
+       "precio": 489.90,
+       "precioAnterior": 559.00,
+       "stock": 18,
+       "descripcion": "Taladro inalámbrico con 2 baterías",
+       "etiqueta": "Envío Gratis",
+       "esEtiquetaNaranja": false,
+       "detalleExtra": "18V Brushless",
+       "incluyeCaja": ["1 Taladro", "2 Baterías", "1 Cargador"]
+     }
+   - Salida (201 Created):
+     { "success": true, "data": {Producto creado}, "message": "Producto creado" }
+   - Errores: 400 (Campos faltantes o categoría inválida), 409 (SKU duplicado).
+
+10. PUT /admin/productos/{id}
+    - Descripción: Actualización parcial (UpdateExpression) de un producto por ID o SKU sin borrar campos omitidos.
+    - Parámetros de Ruta (Path): id (String - ID o SKU)
+    - Entrada (JSON Body): Campos a modificar (ej. nombre, precio, precioAnterior, categoria, stock, etc.).
+    - Salida (200 OK):
+      { "success": true, "data": {Producto actualizado}, "message": "Producto actualizado" }
+    - Errores: 400, 404, 409 (SKU ya existe en otro producto).
+
+11. PATCH /admin/productos/{id}/stock
+    - Descripción: Actualiza directamente el stock y recalcula etiquetas ("Agotado", "Stock Bajo", "Disponible").
+    - Parámetros de Ruta (Path): id (String - ID o SKU)
+    - Entrada (JSON Body):
+      { "stock": 25 }
+    - Salida (200 OK):
+      { "success": true, "data": {Producto actualizado}, "message": "Stock actualizado" }
+    - Errores: 400, 404.
+
+12. DELETE /admin/productos/{id}
+    - Descripción: Elimina un producto de Rosita_Productos por ID o SKU.
+    - Parámetros de Ruta (Path): id (String - ID o SKU)
+    - Salida (200 OK):
+      { "success": true, "data": { "deletedId": "1" }, "message": "Producto eliminado" }
+    - Errores: 404.
+
+13. GET /admin/stock-critico
+    - Descripción: Lista productos cuyo stock es menor a STOCK_MINIMO (30 unidades).
+    - Parámetros Query (Opcionales): ?categoria=...&q=...
+    - Salida (200 OK):
+      { "success": true, "data": { "items": [ {Producto con stock < 30} ], "nextKey": null } }
+
+
+--------------------------------------------------------------------------------
+MÓDULO 3: INVENTARIO Y CONTROL DE STOCK (lambda_inventario.py)
+--------------------------------------------------------------------------------
+
+14. GET /inventario
+    - Descripción: Consulta inventario completo con resumen estadístico (total, disponibles, stockBajo, agotados, unidadesTotales).
+    - Parámetros Query (Opcionales): ?categoria=Herramientas&estado=STOCK_BAJO&q=taladro
+    - Salida (200 OK):
+      {
+        "success": true,
+        "data": {
+          "items": [ { "id": "1", "sku": "HER-001", "nombre": "...", "categoria": "...", "marca": "...", "stock": 18, "stockMinimo": 30, "estado": "STOCK_BAJO", "estadoTexto": "Stock Bajo", "disponible": true, "mensaje": "¡Últimas 18 unidades!" } ],
+          "nextKey": null,
+          "resumen": { "total": 20, "disponibles": 15, "stockBajo": 3, "agotados": 2, "unidadesTotales": 850, "stockMinimo": 30 }
+        }
+      }
+
+15. GET /inventario/{id}
+    - Descripción: Consulta el estado de stock de un producto por ID ("2") o SKU ("HER-001").
+    - Parámetros de Ruta (Path): id (String - ID o SKU)
+    - Salida (200 OK):
+      { "success": true, "data": {Item de inventario} }
+    - Errores: 404 (Producto no encontrado).
+
+16. POST /inventario/verificar
+    - Descripción: Verifica disponibilidad de hasta 50 productos del carrito (agrupa cantidades si hay SKUs repetidos).
+    - Entrada (JSON Body):
+      {
+        "items": [
+          { "id": "HER-001", "cantidad": 2 },
+          { "id": "CON-014", "cantidad": 5 }
+        ]
+      }
+    - Salida (200 OK):
+      {
+        "success": true,
+        "data": {
+          "disponible": true,
+          "items": [
+            { "id": "1", "sku": "HER-001", "nombre": "...", "cantidadSolicitada": 2, "stock": 18, "alcanza": true, "faltante": 0, "mensaje": "OK" }
+          ]
+        },
+        "message": "Hay stock para todo el carrito"
+      }
+
+17. POST /inventario/descontar
+    - Descripción: Descuenta el stock de todos los items en una sola transacción atómica (transact_write_items) con bloqueo optimista.
+    - Entrada (JSON Body):
+      {
+        "items": [
+          { "id": "HER-001", "cantidad": 2 }
+        ]
+      }
+    - Salida (200 OK):
+      {
+        "success": true,
+        "data": {
+          "disponible": true,
+          "items": [ { "id": "1", "sku": "HER-001", "nombre": "...", "descontado": 2, "stockRestante": 16 } ]
+        },
+        "message": "Stock descontado"
+      }
+    - Errores: 409 (Stock insuficiente o compra simultánea detectada; no descuenta ningún item).
+
+18. PATCH /admin/inventario/{id}
+    - Descripción: Ajusta el stock enviando valor absoluto ('stock') o variación relativa ('ajuste': +10 / -5) con bloqueo optimista.
+    - Parámetros de Ruta (Path): id (String - ID o SKU)
+    - Entrada (JSON Body - enviar 'stock' o 'ajuste'):
+      {
+        "stock": 50,
+        "ajuste": 10,
+        "motivo": "Recepción de proveedor"
+      }
+    - Salida (200 OK):
+      { "success": true, "data": { ...ItemInventario, "stockAnterior": 40, "motivo": "Recepción de proveedor" }, "message": "Stock actualizado" }
+    - Errores: 400 (Stock negativo o parámetros inválidos), 404, 409 (Conflicto de edición simultánea).
+
+
+--------------------------------------------------------------------------------
+MÓDULO 4: PEDIDOS Y DESPACHO (lambda_rosita-pedidos.py)
+--------------------------------------------------------------------------------
+
+19. POST /pedidos
+    - Descripción: Registra un nuevo pedido en Rosita_Pedidos (autogenera código "ROS-{timestamp}" si no se envía).
+    - Entrada (JSON Body):
+      {
+        "codigo": "#ROS-2026-88492",
+        "usuario": "Carlos Mendoza",
+        "cantidadProductos": 3,
+        "resumenProductos": "1x Taladro Bosch, 2x Pintura Látex",
+        "montoTotal": 833.90,
+        "metodoPago": "Yape / Plin",
+        "comprobante": "Factura Electrónica",
+        "destino": "Av. Próceres de la Independencia 1420, SJL",
+        "receptor": "Carlos Mendoza Prado",
+        "estado": "Pendiente de Despacho",
+        "chofer": "Sin asignar",
+        "placa": ""
+      }
+    - Salida (201 Created):
+      { "success": true, "data": {Pedido registrado con confirmadoPorChofer: false}, "message": "Pedido registrado exitosamente" }
+
+20. GET /pedidos
+    - Descripción: Lista pedidos filtrados por el parámetro query 'usuario' (si no se envía, lista todos).
+    - Parámetros Query (Opcional): ?usuario=Carlos%20Mendoza
+    - Salida (200 OK):
+      { "success": true, "data": { "items": [ {Pedido} ], "nextKey": null } }
+
+21. GET /pedidos/{codigo}
+    - Descripción: Obtiene el detalle de un pedido por su clave primaria 'codigo'.
+    - Parámetros de Ruta (Path): codigo (String)
+    - Salida (200 OK):
+      { "success": true, "data": {Pedido} }
+    - Errores: 404 (Pedido no encontrado).
+
+22. GET /admin/pedidos
+    - Descripción: Lista todos los pedidos registrados en Rosita_Pedidos para el panel administrativo.
+    - Entrada: Ninguna
+    - Salida (200 OK):
+      { "success": true, "data": { "items": [ {Pedido} ], "nextKey": null } }
+
+23. PATCH /admin/pedidos/{codigo}/chofer
+    - Descripción: Asigna chofer y placa al pedido, cambia estado a "En Camino" y confirmadoPorChofer a false.
+    - Parámetros de Ruta (Path): codigo (String)
+    - Entrada (JSON Body):
+      {
+        "chofer": "Carlos Mendoza",
+        "placa": "ABC-452 (Camión 3T)"
+      }
+    - Salida (200 OK):
+      { "success": true, "data": {Pedido actualizado}, "message": "Chofer asignado" }
+
+24. PATCH /admin/pedidos/{codigo}/entrega-chofer
+    - Descripción: Marca el pedido como entregado por el repartidor (estado = "Entregado por Chofer", confirmadoPorChofer = true).
+    - Parámetros de Ruta (Path): codigo (String)
+    - Entrada: Ninguna
+    - Salida (200 OK):
+      { "success": true, "data": {Pedido actualizado}, "message": "Entrega confirmada por chofer" }
+
+25. PATCH /admin/pedidos/{codigo}/recepcion
+    - Descripción: Confirma la recepción final del pedido (estado = "Pedido Recibido").
+    - Parámetros de Ruta (Path): codigo (String)
+    - Entrada: Ninguna
+    - Salida (200 OK):
+      { "success": true, "data": {Pedido actualizado}, "message": "Recepción confirmada" }
+
+26. GET /admin/choferes
+    - Descripción: Devuelve el catálogo estático de choferes y unidades disponibles configurado en la Lambda.
+    - Entrada: Ninguna
+    - Salida (200 OK):
+      {
+        "success": true,
+        "data": [
+          { "nombre": "Carlos Mendoza", "placa": "ABC-452 (Camión 3T)", "telefono": "991234567" },
+          { "nombre": "Luis Alberto Rojas", "placa": "XYZ-890 (Furgoneta)", "telefono": "992345678" },
+          { "nombre": "Jorge Luis Quispe", "placa": "B4K-112 (Camioneta)", "telefono": "993456789" }
+        ]
+      }
+
+================================================================================
